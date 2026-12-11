@@ -71,6 +71,20 @@ object Situation {
         }
     }
 
+    /**
+     * 그 시각에 뭘 하다가 그랬는지. 노트가 없는 시각(습관이 시작되는 칸)에 쓴다.
+     * 다른 데 있다가 집에 막 왔으면 "집에 와서 ", 아니면 of()와 같은 말.
+     */
+    fun around(t: LocalDateTime, c: SituationCtx?): String {
+        if (c == null) return ""
+        if (at(t, c, 30, 10) == Kind.HOME) {
+            val before = c.points.filter { it.time.isBefore(t.minusMinutes(10)) && it.time.isAfter(t.minusMinutes(100)) }
+                .sortedByDescending { it.time }.firstNotNullOfOrNull { kindOf(MoveCalc.label(it, c.named)) }
+            if (before != null && before != Kind.HOME) return "집에 와서 "
+        }
+        return of(Note(0, t, ""), c)
+    }
+
     /** 버릇이 한 장소에서만 나올 때 쓰는 말. 동네 이름은 안 쓴다. */
     fun placeWhen(place: String): String? = when (kindOf(place)) {
         Kind.HOME -> "집에만 있으면"

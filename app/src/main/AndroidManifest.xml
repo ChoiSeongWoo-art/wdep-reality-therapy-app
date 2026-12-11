@@ -120,6 +120,10 @@
             android:name=".MealReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".FocusReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

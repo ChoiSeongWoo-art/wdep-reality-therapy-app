@@ -46,7 +46,7 @@ enum class Screen(val title: String) {
 }
 
 /** 글을 적는 중인 일 */
-private enum class Mode { NONE, TALK, HOMEWORK, SCRIPT_OWN, DECIDE }
+private enum class Mode { NONE, TALK, HOMEWORK, SCRIPT_OWN, DECIDE, FOCUS_HABIT, FOCUS_THOUGHT, FOCUS_REWORK, FOCUS_PLAN }
 
 /**
  * 정령 무대: 정령이 화면 가운데 서 있고, 아래 말풍선에 한 번에 한마디씩 한다.
@@ -70,6 +70,8 @@ fun StageScreen(
     var renaming by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(store.spiritName) }
     var showGains by remember { mutableStateOf(false) }
+    var showFocus by remember { mutableStateOf(false) }
+    var focusVer by remember { mutableIntStateOf(0) }
 
     // 순서 밖에서 지금 대답으로 끼워 넣는 말
     var reply by remember { mutableStateOf<Beat?>(null) }
@@ -91,16 +93,20 @@ fun StageScreen(
     val stage = SpiritCalc.stageIndex(s.total)
     val fixes = remember(fixVer) { store.voiceFixes() }
 
+    val bedWord = remember { store.bedtime.let { b ->
+        val h = if (b.hour % 12 == 0) 12 else b.hour % 12
+        when (b.minute) { 0 -> "${h}시"; 30 -> "${h}시 반"; else -> "${h}시 ${b.minute}분" }
+    } }
+    /** 그 습관 시간 앞뒤에 적은 글에서 따온 생각 */
+    fun quoteFor(f: Focus?, t: LocalDateTime = now()) = f?.let { x -> FocusCalc.nearThought(store.notes().filter { it.time.isAfter(t.minusDays(14)) }, x) }
+
     // 한마디씩 나올 순서. 처음부터를 누를 때만 새로 짠다
     val beats = remember(queueVer, s.today.date) {
         val t0 = now()
         val todayThoughts = Cbt.thoughts(s.today.written)
         val feel = s.today.written.lastOrNull()?.let { Cbt.feeling(it.text) }?.let { (f, strong) -> Cbt.feelingLine(f, strong, s.lateLastNight) }
         val extra = s.cbt?.let { Cbt.extraLine(it, store.script, todayThoughts, store.experiments(), feel, s.life, s.today.date) }
-        val bed = store.bedtime.let { b ->
-            val h = if (b.hour % 12 == 0) 12 else b.hour % 12
-            when (b.minute) { 0 -> "${h}시"; 30 -> "${h}시 반"; else -> "${h}시 ${b.minute}분" }
-        }
+        val bed = bedWord
         val firmAll = (s.cbt?.thoughts?.count { it.distortion == Distortion.OVERGENERAL } ?: 0) >= 3
         val day = SpiritCalc.lines(t0, s.today, s.yesterday, s.peopleDaysRecent, null, extra, store.situation(s.today.date),
             s.lateRun, bed, firmAll)
@@ -108,6 +114,7 @@ fun StageScreen(
         val mealDue = MealCalc.due(s.today.notes, t0)
         val blocks = store.planBlocks(t0.toLocalDate())
         val recent = todayThoughts.maxByOrNull { it.time } ?: Cbt.thoughts(s.yesterday.written).maxByOrNull { it.time }
+        val focusNow = store.focusNow(t0)
         StageCalc.beats(StageInput(
             now = t0, today = s.today.date, dayLines = day,
             meal = if (store.mealAsk) mealDue else null,
@@ -128,6 +135,9 @@ fun StageScreen(
                 y.firstOrNull { PlannerCalc.result(it, all, t0).state == PlanResult.State.MISSED }
             },
             firstToday = blocks.firstOrNull { it.from.isAfter(t0) },
+            focus = focusNow,
+            focusGuess = if (focusNow == null) store.focusGuess(t0) else null,
+            focusQuote = quoteFor(focusNow, t0),
         ))
     }
     var idx by remember(beats) { mutableIntStateOf(0) }
@@ -144,9 +154,44 @@ fun StageScreen(
     }
 
     fun me(text: String) = store.logSpoken(SpokenLine(LocalDateTime.now(), "me", text))
-    fun next() { reply = null; if (idx < beats.lastIndex) idx++ }
-    fun say(x: Say, acts: List<String> = emptyList(), kind: BeatKind = BeatKind.LINE) { reply = Beat(kind, x, acts) }
+    // 한 번 대답하면 이어서 나오는 말들 (습관 잡기 단계처럼)
+    var chain by remember { mutableStateOf<List<Beat>>(emptyList()) }
+    fun play(l: List<Beat>) { if (l.isEmpty()) return; reply = l.first(); chain = l.drop(1) }
+    fun next() {
+        if (chain.isNotEmpty()) { reply = chain.first(); chain = chain.drop(1); return }
+        reply = null; if (idx < beats.lastIndex) idx++
+    }
+    fun say(x: Say, acts: List<String> = emptyList(), kind: BeatKind = BeatKind.LINE) { chain = emptyList(); reply = Beat(kind, x, acts) }
     val today = s.today.date
+
+    // ───── 습관 하나 잡기 ─────
+    fun focusGo(f: Focus, first: List<Beat> = emptyList()) {
+        store.focus = f; FocusAlarm.scheduleNext(ctx)
+        mode = Mode.NONE; input = ""; focusVer++
+        play(first + StageCalc.focusBeats(f, null, quoteFor(f), today))
+    }
+    fun startFocus(habit: String) {
+        val f0 = Focus(System.currentTimeMillis(), today, habit)
+        focusGo(store.findTrigger(habit)?.let(f0::with) ?: f0)
+    }
+    fun saveThought(text: String) { store.focus?.let { focusGo(it.copy(thought = text, rework = "")) } }
+    fun saveRework(text: String, check: Boolean = true) {
+        if (check) FocusCalc.reworkCheck(text)?.let { say(it); return }
+        store.focus?.let { f -> val n = f.copy(rework = text); focusGo(n, listOf(Beat(BeatKind.LINE, FocusCalc.reworkSet(n)))) }
+    }
+    fun planAt(f: Focus) = if (f.found) FocusCalc.atWord(f.slot) else bedWord
+    fun planNight(f: Focus) = !f.found || FocusCalc.hourOf(f.slot) !in 5..20
+    /** '~하면 ~한다': SAMI2C3에 맞을 때까지 하나씩 같이 고치고, 다 맞으면 저장 */
+    fun coachPlan(text: String) {
+        val f = store.focus ?: return
+        pendingGoal = text
+        val step = GoalCheck.ifThen(text, planAt(f), planNight(f))
+        if (step != null) { coached = true; chain = emptyList(); reply = Beat(BeatKind.COACH, step.say, listOf("그렇게 할게", "내가 고칠게")); return }
+        val n = f.copy(plan = text, planFrom = today)
+        coached = false
+        store.focus = n; FocusAlarm.scheduleNext(ctx); mode = Mode.NONE; input = ""; focusVer++
+        play(listOf(Beat(BeatKind.LINE, GoalCheck.IFTHEN_OK), Beat(BeatKind.LINE, FocusCalc.planSet(n))))
+    }
 
     /** 같이 고치는 목표: 빠진 게 있으면 고친 문장을 내밀고, 다 됐으면 저장 */
     fun coachGoal(text: String) {
@@ -187,6 +232,10 @@ fun StageScreen(
                 reply = Beat(BeatKind.SCRIPT_DECIDE, StageCalc.decideAsk(text), listOf("새 약속 쓰기")); mode = Mode.NONE; input = ""
             }
             Mode.HOMEWORK, Mode.DECIDE -> coachGoal(text)
+            Mode.FOCUS_HABIT -> startFocus(text)
+            Mode.FOCUS_THOUGHT -> saveThought(text)
+            Mode.FOCUS_REWORK -> saveRework(text)
+            Mode.FOCUS_PLAN -> coachPlan(text)
             Mode.NONE -> {}
         }
     }
@@ -238,7 +287,29 @@ fun StageScreen(
                 } else { store.script = store.script.copy(agreed = false); mode = Mode.SCRIPT_OWN; input = ""; say(StageCalc.ownAsk()) }
             }
             BeatKind.SCRIPT_DECIDE -> { mode = Mode.DECIDE; input = ""; say(Say("stage.script.write", "한 줄로 써 봐. '내 인생은 …' 하고.")) }
-            BeatKind.COACH -> {
+            BeatKind.FOCUS_START -> if (label == "이거 잡자") startFocus(store.focusGuess()?.let(FocusCalc::guessHabit) ?: "폰 오래 보는 거")
+                else { mode = Mode.FOCUS_HABIT; input = ""; say(FocusCalc.habitAsk()) }
+            BeatKind.FOCUS_THOUGHT -> if (label == "맞아") saveThought(b.say.vars["quote"].orEmpty())
+                else { mode = Mode.FOCUS_THOUGHT; input = ""; say(FocusCalc.thoughtWrite()) }
+            BeatKind.FOCUS_REWORK -> if (label == "그걸로 할게") saveRework(b.say.vars["fix"].orEmpty(), check = false)
+                else { mode = Mode.FOCUS_REWORK; input = ""; say(FocusCalc.reworkWrite()) }
+            BeatKind.FOCUS_PLAN -> { mode = Mode.FOCUS_PLAN; input = ""; coached = false; say(FocusCalc.planWrite()) }
+            BeatKind.FOCUS_CHECK -> store.focus?.let { f ->
+                val y = today.minusDays(1)
+                val n = if (label == "지켰어") f.copy(kept = f.kept + y) else f.copy(broke = f.broke + y)
+                store.focus = n; focusVer++
+                play(listOf(Beat(BeatKind.LINE, FocusCalc.checked(n, y))) +
+                    if (FocusCalc.stuck(n, today)) listOf(Beat(BeatKind.FOCUS_THINK, FocusCalc.thinkAgain(), listOf("생각 다시 보기"))) else emptyList())
+            }
+            BeatKind.FOCUS_THINK -> store.focus?.let { focusGo(it.copy(thought = "", rework = "")) }
+            BeatKind.COACH -> if (mode == Mode.FOCUS_PLAN) {
+                if (label == "그렇게 할게") {
+                    val f = store.focus
+                    val fixed = f?.let { GoalCheck.ifThen(pendingGoal, planAt(it), planNight(it))?.fix } ?: pendingGoal
+                    input = fixed
+                    coachPlan(fixed)
+                } else { input = pendingGoal; reply = Beat(BeatKind.LINE, Say("stage.coach.edit", "그럼 직접 고쳐 봐. 내가 다시 볼게.")) }
+            } else {
                 if (label == "그렇게 할게") {
                     val step = if (mode == Mode.DECIDE) GoalCheck.decision(pendingGoal)
                         else GoalCheck.coach(pendingGoal, GoalCheck.Kind.HABIT, AutoPlan.hint(store.subjects()))
@@ -271,6 +342,8 @@ fun StageScreen(
         Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
             StageTop(stage, s.total, name, onName = { renaming = true }, onPower = { showGains = !showGains },
                 onSleep = { onOpen(Screen.SLEEP) }, onSettings = { onOpen(Screen.SETTINGS) })
+            val focus = remember(focusVer, tick) { store.focus }
+            FocusChip(focus, onClick = { showFocus = !showFocus; showGains = false })
             Text("⌄ 지난 얘기", style = Type.small, color = TextLo, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().clickable { onOpen(Screen.HISTORY) }.padding(vertical = 2.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -278,6 +351,7 @@ fun StageScreen(
                 Text("‹ 나에 대해", style = Type.small, color = TextLo,
                     modifier = Modifier.align(Alignment.CenterEnd).clickable { onOpen(Screen.ABOUT) }.padding(vertical = 8.dp))
                 if (showGains) GainsCard(s, Modifier.align(Alignment.TopCenter))
+                if (showFocus) FocusCard(store.focus, Modifier.align(Alignment.TopCenter).clickable { showFocus = false })
             }
             Bubble(said.text, onTap = { if (mode == Mode.NONE && beat.kind != BeatKind.END && !(beat.kind == BeatKind.MEAL && "먹고 올게" in beat.acts)) next() }, onFix = { fixing = true })
             Spacer(Modifier.height(12.dp))
@@ -287,6 +361,10 @@ fun StageScreen(
                         Mode.TALK -> "아무거나. 지금 든 생각, 있었던 일"
                         Mode.HOMEWORK -> "예: 그 생각 나오면 증거 하나 적기"
                         Mode.SCRIPT_OWN -> "내 인생은 …"
+                        Mode.FOCUS_HABIT -> "예: 자기 전에 쇼츠 보는 거"
+                        Mode.FOCUS_THOUGHT -> "예: 잠깐만 보고 자야지"
+                        Mode.FOCUS_REWORK -> "그 순간 나한테 할 말"
+                        Mode.FOCUS_PLAN -> "예: 집에 와서 누우면 폰 충전기에 꽂기"
                         else -> "내 인생은 …"
                     })
             } else {
@@ -393,6 +471,63 @@ private fun InputRow(value: String, onChange: (String) -> Unit, onSend: () -> Un
             Button(onClick = onSend, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) { Text("보내기", fontWeight = FontWeight.Bold) }
             TextButton(onClick = onCancel) { Text("그만", color = TextMid) }
+        }
+    }
+}
+
+/** 무대 위쪽: 지금 잡는 습관과 네 단계 중 어디까지 왔는지 */
+@Composable
+private fun FocusChip(f: Focus?, onClick: () -> Unit) {
+    val done = focusDone(f)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp).background(Panel, RoundedCornerShape(50)).border(1.dp, Line, RoundedCornerShape(50))
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (f == null) "습관 하나 잡기" else "잡는 중 · ${f.habit}", style = Type.small, color = TextHi, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        done.forEach { d ->
+            Box(Modifier.padding(start = 5.dp).size(9.dp).background(if (d) Accent else PanelHi, CircleShape))
+        }
+    }
+}
+
+/** 네 단계마다 다 됐는지 */
+private fun focusDone(f: Focus?): List<Boolean> = listOf(
+    f != null,
+    f != null && f.found && f.rework.isNotBlank(),
+    f != null && f.found,
+    f != null && f.plan.isNotBlank(),
+)
+
+@Composable
+private fun FocusCard(f: Focus?, modifier: Modifier) {
+    val done = focusDone(f)
+    NightPanel(modifier.padding(top = 8.dp)) {
+        Text("습관 하나 잡기", style = Type.head)
+        val rows = listOf(
+            "끊을 습관" to (f?.habit ?: "아직 안 정했어"),
+            "언제·무엇 뒤에" to when {
+                f == null -> "정하면 기록에서 찾을게"
+                f.found -> "${f.where}${FocusCalc.hourWord(f.slot)} ${f.app} · ${f.outOf}일 중 ${f.hits}일" +
+                    (if (f.thought.isNotBlank()) "\n그때 생각 '${f.thought}'" else "") +
+                    (if (f.rework.isNotBlank()) "\n바꾼 생각 '${f.rework}'" else "")
+                else -> "기록 보는 중" + (if (f.rework.isNotBlank()) "\n바꾼 생각 '${f.rework}'" else "")
+            },
+            "먼저 말 걸기" to (if (f != null && f.found) "매일 ${FocusCalc.hourWord(f.slot)} 10분 전" else "찾으면 시작"),
+            "~하면 ~한다" to (f?.takeIf { it.plan.isNotBlank() }?.let { "'${it.plan}'\n지킨 날 ${it.kept.size} · 못 지킨 날 ${it.broke.size}" } ?: "아직"),
+        )
+        rows.forEachIndexed { i, (title, body) ->
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Box(Modifier.size(22.dp).background(if (done[i]) Accent else PanelHi, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(if (done[i]) "✓" else "${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (done[i]) OnAccent else TextMid)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = Type.small, color = TextLo)
+                    Text(body, style = Type.body)
+                }
+            }
         }
     }
 }

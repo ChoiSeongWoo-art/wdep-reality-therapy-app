@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
         Bedtime.ensureChannel(this)
         Bedtime.scheduleNext(this)
         Meals.scheduleNext(this)
+        FocusAlarm.scheduleNext(this)
         readMeal(intent)
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) { resumeTick.intValue++ }

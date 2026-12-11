@@ -138,6 +138,45 @@ object GoalCheck {
     }
 
 
+    private val LESS = Regex("덜|줄이|적게|최대한|되도록|자제")
+    private val STOP = Regex("안 ?(보|하|켜|만지|쓰)|않기|않는다|끊|참기|금지|멀리하")
+    private val NOW = Regex("오늘|지금|이번")
+    private val EVERY = Regex("매일|맨날|항상|앞으로|계속")
+    private val TRIGGER = Regex("[0-9]+ ?시(?!간)|하면|으면|[가-힣]면 |때|되면|오면|전에|후에|끝나고|일어나서|와서|눕기|들어가서")
+    private val ACTION = Regex("꽂|두기|둔다|놓|켜|끄|덮|넣|걷|씻|눕|앉|적|읽|풀|펴|마시|맞추|잠그|나가|돌려|옮기")
+    val IFTHEN_OK = Say("goal.ifthen.ok", "네가 할 수 있는 거고, 오늘 바로 되고, 했는지 확인도 돼. 이걸로 하자.")
+
+    /**
+     * 습관 잡기 4단계의 '~하면 ~한다' 계획. 정령이 한 번에 하나씩 짚고 고친 문장을 내민다.
+     * 남한테 달린 것 → 덜/줄이기처럼 양이 없는 것 → 매일·안 하기처럼 큰 것 → 언제가 빠진 것 → 손으로 하는 게 없는 것.
+     * at은 계획에 넣을 시각('12시'), night는 밤 습관인지, act는 기본으로 내밀 행동.
+     */
+    fun ifThen(goal: String, at: String = "12시", night: Boolean = true, act: String = "폰 충전기에 꽂아 두기"): Step? {
+        val g = tidy(goal)
+        coach(g)?.takeIf { it.miss == Miss.CONTROLLED }?.let { return it }
+        val fix = "오늘 ${at}에 $act"
+        LESS.find(g)?.takeIf { !AMOUNT.containsMatchIn(g) }?.let { m ->
+            val w = m.value
+            return Step(Miss.MEASURABLE, Say("goal.ifthen.less",
+                "'$w'${if (HabitCalc.batchimOf(w) == true) "이" else "가"} 얼마야? 몇 분인지 정해. 아니면 '$fix'.", mapOf("word" to w, "fix" to fix)), fix)
+        }
+        if ((STOP.containsMatchIn(g) || EVERY.containsMatchIn(g)) && !NOW.containsMatchIn(g))
+            return Step(Miss.ATTAINABLE, Say("goal.ifthen.big",
+                if (night) "매일 밤 다 하긴 크다. 오늘 밤 하나만 해 보자. '$fix'." else "매일 다 하긴 크다. 오늘 하나만 해 보자. '$fix'.",
+                mapOf("fix" to fix)), fix)
+        if (STOP.containsMatchIn(g) && !ACTION.containsMatchIn(g))
+            return Step(Miss.MEASURABLE, Say("goal.ifthen.stop",
+                "안 하는 건 했는지 확인이 안 돼. 대신 뭘 할지로 바꾸자. '$fix'.", mapOf("fix" to fix)), fix)
+        if (!TRIGGER.containsMatchIn(g)) {
+            val f2 = tidy("오늘 ${at} 되면 ${g.replace(Regex("^(오늘|지금) ?"), "")}")
+            return Step(Miss.IMMEDIATE, Say("goal.ifthen.when", "언제 할 건지가 빠졌어. 그 순간을 붙이자. '$f2'.", mapOf("fix" to f2)), f2)
+        }
+        if (!ACTION.containsMatchIn(g) && !AMOUNT.containsMatchIn(g))
+            return Step(Miss.MEASURABLE, Say("goal.ifthen.vague",
+                "이러면 했는지 안 했는지 모르잖아. 손으로 하는 걸로 정하자. '$fix'.", mapOf("fix" to fix)), fix)
+        return null
+    }
+
     private fun words(s: String) = s.split(Regex("\\s+")).map { it.trimEnd('.', '!', '?') }.filter { it.isNotBlank() }
         .map { w -> VAGUE.firstOrNull { w.startsWith(it) && w.length <= it.length + 2 } ?: w }
 }

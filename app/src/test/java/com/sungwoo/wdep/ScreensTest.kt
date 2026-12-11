@@ -207,8 +207,77 @@ class ScreensTest {
 
     private fun back() = press("‹ 정령")
 
+    /** 14일치 밤 11시 유튜브, 집에 막 들어온 뒤. 그 시간에 적은 생각 하나 */
+    private fun seedHabit(s: Store) {
+        (1L..13L).forEach { i ->
+            val d = day.minusDays(i)
+            val hours = MutableList(24) { 0 }; val top = MutableList(24) { "" }; val topMin = MutableList(24) { 0 }
+            hours[slot(9)] = 20; top[slot(9)] = "카카오톡"; topMin[slot(9)] = 15
+            if (i % 3 != 0L) { hours[slot(23)] = 58; top[slot(23)] = "유튜브"; topMin[slot(23)] = 52 }
+            s.saveUsage(DaySummary(d.toString(), hours.sum(), hours, top, topMin, List(24) { 0 }, "열품타",
+                listOf(AppMin("유튜브", 60)), 20, 30, listOf(AppMin("유튜브", 30))))
+        }
+        s.savePlacePoints(s.placePoints() + (0L..13L).flatMap { i ->
+            val d = day.minusDays(i)
+            listOf(PlacePoint(d.atTime(22, 20), 35.17, 128.55, "월영동"), PlacePoint(d.atTime(22, 50), 35.18, 128.56, "월영동"))
+        })
+        s.saveNote(Note(30, day.minusDays(2).atTime(23, 5), "잠깐만 보고 자야지 했는데 또 한 시간 지났다.", "집"))
+    }
+
+    @Test
+    fun focusFlow() {
+        val s = Store(ctx)
+        seedHabit(s)
+        s.focus = null
+        rule.setContent { AppTheme { MainScreen(0, now = { at(19, 0) }) } }
+        rule.waitUntil(10_000) { has("말 걸기") }
+        fun type(t: String) {
+            val box = rule.onAllNodes(hasSetTextAction()).onFirst()
+            box.performTextClearance(); box.performTextInput(t); press("보내기")
+        }
+        // 1단계: 끊고 싶은 습관 하나
+        until("직접 말할게", "말하기") ?: return
+        shot("40-습관-하나")
+        if (has("직접 말할게")) press("직접 말할게") else press("말하기")
+        type("자기 전에 쇼츠 보는 거")
+        // 2단계: 언제·무엇 뒤에, 그때 드는 생각
+        shot("41-찾았어")
+        press("알았어")
+        shot("42-그때-생각")
+        if (has("맞아")) press("맞아") else { press("말하기"); type("잠깐만 보고 자야지") }
+        shot("43-생각-따지기")
+        press("알았어")
+        shot("44-바꿀-생각")
+        press("그걸로 할게")
+        // 3단계: 그 시간 전에 먼저 말 걸기
+        shot("45-먼저-말할게")
+        press("알았어")
+        // 4단계: '~하면 ~한다'를 SAMI2C3까지
+        press("계획 쓰기")
+        type("폰 덜 보기")
+        shot("46-계획-덜")
+        press("내가 고칠게")
+        type("자기 전에 폰 안 보기")
+        shot("47-계획-크다")
+        press("그렇게 할게")
+        shot("48-계획-통과")
+        press("잡는 중 · 자기 전에 쇼츠 보는 거")
+        shot("49-네-단계")
+    }
+
+    @Test
+    fun focusWarnScreen() {
+        val f = Focus(1, day, "자기 전에 쇼츠 보는 거", slot = slot(23), app = "유튜브", hits = 9, outOf = 14, avgMin = 52, where = "집에 와서 ",
+            thought = "잠깐만 보고 자야지", rework = "잠깐이 아니라 보통 52분이다", plan = "오늘 11시에 폰 충전기에 꽂아 두기")
+        rule.setContent { AppTheme { HabitNudgeScreen(FocusCalc.warn(f), {}, {}, animate = false) } }
+        shot("50-미리-말-걸기")
+    }
+
     @Test
     fun screens() {
+        Store(ctx).focus = Focus(1, day.minusDays(4), "자기 전에 쇼츠 보는 거", slot = slot(23), app = "유튜브", hits = 9, outOf = 14,
+            avgMin = 52, where = "집에 와서 ", thought = "잠깐만 보고 자야지", rework = "잠깐이 아니라 보통 52분이다",
+            plan = "오늘 11시에 폰 충전기에 꽂아 두기", planFrom = day.minusDays(3), kept = setOf(day.minusDays(1), day.minusDays(2)))
         rule.setContent { AppTheme { MainScreen(0, now = { at(19, 0) }) } }
 
         // 1. 정령 무대 (첫 화면)

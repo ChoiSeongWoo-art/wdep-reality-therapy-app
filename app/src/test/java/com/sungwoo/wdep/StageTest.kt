@@ -41,7 +41,7 @@ class StageTest {
         val now = mon.atTime(19, 0)
         val base = StageInput(now, mon, listOf(Say("a", "첫마디"), Say("b", "둘째 말")), meal = MealKind.DINNER, hasSubjects = false)
         val b = StageCalc.beats(base)
-        assertEquals(listOf(BeatKind.LINE, BeatKind.MEAL, BeatKind.LINE, BeatKind.PLAN_NONE, BeatKind.END), b.map { it.kind })
+        assertEquals(listOf(BeatKind.LINE, BeatKind.MEAL, BeatKind.FOCUS_START, BeatKind.LINE, BeatKind.PLAN_NONE, BeatKind.END), b.map { it.kind })
         assertEquals(listOf("사진 찍기", "이따가"), b[1].acts)
         assertEquals(listOf("처음부터"), b.last().acts)
 

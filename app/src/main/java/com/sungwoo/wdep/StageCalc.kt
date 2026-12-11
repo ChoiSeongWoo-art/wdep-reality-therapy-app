@@ -15,6 +15,7 @@ enum class BeatKind {
     LINE, MEAL, STUDY_OPEN, PLAN_NOW, PLAN_NONE, COACH,
     EXP_ASK, EXP_HOW, EXP_OFFER, HW_ASK, HW_END, HW_OFFER,
     SCRIPT_GUESS, SCRIPT_OWN, SCRIPT_DECIDE, TALK, END,
+    FOCUS_START, FOCUS_THOUGHT, FOCUS_REWORK, FOCUS_PLAN, FOCUS_CHECK, FOCUS_THINK,
 }
 
 /** 정령의 한마디. acts가 비어 있으면 '알았어'로 넘어간다. */
@@ -43,6 +44,10 @@ data class StageInput(
     val script: Script = Script(),
     val missed: PlanBlock? = null,     // 어제 하기로 하고 안 한 칸
     val firstToday: PlanBlock? = null, // 오늘 첫 칸
+    val focus: Focus? = null,          // 지금 잡는 습관
+    val focusGuess: Trigger? = null,   // 아직 안 정했을 때 기록에서 눈에 띄는 것
+    val focusQuote: String? = null,    // 그 시간 앞에 적은 글에서 따온 생각
+    val withFocus: Boolean = true,
 )
 
 /** 지난 얘기에 남는 정령의 말 한 줄 */
@@ -66,6 +71,8 @@ object StageCalc {
         lines.firstOrNull()?.let { out += Beat(BeatKind.LINE, it) }
         i.meal?.let { out += Beat(BeatKind.MEAL, MealCalc.line(it, i.mealAgain),
             if (i.mealAgain) listOf("사진 찍기", "먹고 올게") else listOf("사진 찍기", "이따가"), meal = it) }
+        // 습관 하나 잡기: 앱의 뼈대라 하루 얘기보다 먼저
+        if (i.withFocus) out += focusBeats(i.focus, i.focusGuess, i.focusQuote, i.today)
         lines.drop(1).forEach { out += Beat(BeatKind.LINE, it) }
 
         // 4. 어제 한 실험 결과 묻기
@@ -116,6 +123,32 @@ object StageCalc {
         }
         out += Beat(BeatKind.END, END, listOf("처음부터"))
         return out
+    }
+
+    /** 습관 하나 잡기: 지금 단계에 맞는 말. 대답하고 나면 다시 불러서 다음 단계로 간다 */
+    fun focusBeats(f: Focus?, guess: Trigger?, quote: String?, today: LocalDate): List<Beat> {
+        if (f == null || f.closed) return listOf(Beat(BeatKind.FOCUS_START, FocusCalc.startAsk(guess),
+            if (guess != null) listOf("이거 잡자", "직접 말할게") else listOf("말하기")))
+        return when (f.step) {
+            2 -> if (f.thought.isBlank()) listOf(
+                Beat(BeatKind.LINE, if (f.found) FocusCalc.foundLine(f) else FocusCalc.notFound()),
+                Beat(BeatKind.FOCUS_THOUGHT, FocusCalc.thoughtAsk(f, quote), if (quote != null) listOf("맞아", "다른 생각이야") else listOf("말하기")),
+            ) else listOf(
+                Beat(BeatKind.LINE, FocusCalc.challenge(f.thought, f)),
+                Beat(BeatKind.FOCUS_REWORK, FocusCalc.reworkAsk(FocusCalc.suggest(f.thought, f)), listOf("그걸로 할게", "내가 쓸게")),
+            )
+            4 -> listOf(Beat(BeatKind.FOCUS_PLAN, FocusCalc.planAsk(f), listOf("계획 쓰기")))
+            else -> {
+                val y = today.minusDays(1)
+                val from = f.planFrom
+                when {
+                    from != null && !from.isAfter(y) && !f.answered(y) ->
+                        listOf(Beat(BeatKind.FOCUS_CHECK, FocusCalc.checkAsk(f, y, today), listOf("지켰어", "못 지켰어")))
+                    FocusCalc.stuck(f, today) -> listOf(Beat(BeatKind.FOCUS_THINK, FocusCalc.thinkAgain(), listOf("생각 다시 보기")))
+                    else -> listOf(Beat(BeatKind.LINE, FocusCalc.todayLine(f)))
+                }
+            }
+        }
     }
 
     /** 어제 약속한 칸을 안 했을 때: 따지지 않고, 오늘 시간을 정해 준다 */

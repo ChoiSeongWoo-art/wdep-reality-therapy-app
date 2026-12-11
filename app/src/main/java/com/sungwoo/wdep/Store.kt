@@ -189,6 +189,11 @@ class Store(ctx: Context) {
         get() = Homework.from(p.getString("homework", null))
         set(v) = p.edit().putString("homework", v?.toJson()?.toString()).apply()
 
+    /** 지금 잡는 습관 하나 (습관 하나 잡기) */
+    var focus: Focus?
+        get() = Focus.from(p.getString("focus", null))
+        set(v) = p.edit().putString("focus", v?.toJson()?.toString()).apply()
+
     var script: Script
         get() = Script.from(p.getString("script", "{}"))
         set(v) = p.edit().putString("script", v.toJson().toString()).apply()
