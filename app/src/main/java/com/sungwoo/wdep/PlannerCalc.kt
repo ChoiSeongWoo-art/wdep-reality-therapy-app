@@ -1,0 +1,80 @@
+package com.sungwoo.wdep
+
+import org.json.JSONObject
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+/** 스터디 플래너의 공부 계획 한 칸. 끝이 시작보다 이르면 다음 날 새벽까지 이어진다 */
+data class PlanBlock(val id: Long, val date: LocalDate, val start: LocalTime, val end: LocalTime, val subject: String) {
+    val from: LocalDateTime get() = date.atTime(start)
+    val to: LocalDateTime get() = if (end.isAfter(start)) date.atTime(end) else date.plusDays(1).atTime(end)
+    val minutes: Int get() = Duration.between(from, to).toMinutes().toInt()
+
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("date", date.toString())
+        .put("start", start.toString()).put("end", end.toString()).put("subject", subject)
+
+    companion object {
+        fun from(o: JSONObject) = PlanBlock(
+            o.getLong("id"), LocalDate.parse(o.getString("date")),
+            LocalTime.parse(o.getString("start")), LocalTime.parse(o.getString("end")), o.optString("subject"),
+        )
+    }
+}
+
+/** 계획 한 칸을 얼마나 지켰는지 */
+data class PlanResult(val block: PlanBlock, val studied: Int, val state: State) {
+    enum class State { UPCOMING, NOW, DONE, PARTLY, MISSED }
+}
+
+/** 플래너 계산. 안드로이드 기능을 쓰지 않아서 컴퓨터에서 시험할 수 있다 */
+object PlannerCalc {
+    /** 계획 시간의 이만큼 넘게 공부하면 '지켰음' */
+    const val DONE_RATIO = 0.7
+    /** 공부 계획 시간에 다른 앱을 이만큼 쓰면 정령이 나타난다 */
+    const val NUDGE_MIN = 10
+    /** 공부 계획 시간에는 정령이 다시 나타나기까지 이만큼만 기다린다 */
+    const val COOLDOWN_MIN = 15L
+
+    /** 그 시간 안에 겹치는 공부 시간 (분) */
+    fun studiedIn(b: PlanBlock, study: List<Seg>, now: LocalDateTime): Int {
+        val end = minOf(b.to, now)
+        return study.sumOf { s ->
+            val a = maxOf(s.start, b.from); val e = minOf(s.end, end)
+            if (e.isAfter(a)) Duration.between(a, e).toMinutes().toInt() else 0
+        }.coerceAtMost(b.minutes)
+    }
+
+    fun result(b: PlanBlock, study: List<Seg>, now: LocalDateTime): PlanResult {
+        val m = studiedIn(b, study, now)
+        val state = when {
+            now.isBefore(b.from) -> PlanResult.State.UPCOMING
+            now.isBefore(b.to) -> PlanResult.State.NOW
+            m >= b.minutes * DONE_RATIO -> PlanResult.State.DONE
+            m >= 10 -> PlanResult.State.PARTLY
+            else -> PlanResult.State.MISSED
+        }
+        return PlanResult(b, m, state)
+    }
+
+    /** 지금 공부하기로 한 계획 */
+    fun current(blocks: List<PlanBlock>, now: LocalDateTime): PlanBlock? =
+        blocks.firstOrNull { !now.isBefore(it.from) && now.isBefore(it.to) }
+
+    /** 공부 계획 시간에 다른 앱을 오래 쓸 때 정령이 하는 말. 따끔하게, 계획한 과목과 시간을 그대로 짚는다 */
+    fun nudge(now: LocalDateTime, b: PlanBlock, app: String, minutesNow: Int, studiedSoFar: Int, doneBlocksToday: Int): List<String> {
+        val left = Duration.between(now, b.to).toMinutes().toInt().coerceAtLeast(1)
+        val span = "${UsageCalc.clock(b.from)}부터 ${UsageCalc.clock(b.to)}까지"
+        val subject = b.subject.ifBlank { "공부" }
+        val out = mutableListOf(
+            "오빠. 지금 $subject 시간이야.",
+            "$span ${HabitCalc.eulReul(subject)} 한다고 오빠가 직접 적어 놨거든. 근데 $app ${minutesNow}분째야.",
+        )
+        out += if (studiedSoFar >= 10) "이번 시간에 벌써 ${HabitCalc.minText(studiedSoFar)} 했잖아. 그거 여기서 버리지 마."
+        else if (doneBlocksToday > 0) "오늘 계획 ${doneBlocksToday}개 지켰잖아. 이것도 지킬 수 있어."
+        else "아직 이번 시간 시작도 안 했어. 지금 시작하면 그래도 ${HabitCalc.minText(left)} 남았어."
+        out += "폰 내려놓고 지금 바로 ${HabitCalc.eulReul(subject)} 펴. 공부 시작은 내가 눌러 줄게."
+        return out
+    }
+}

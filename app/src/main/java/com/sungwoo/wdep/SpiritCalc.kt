@@ -14,6 +14,7 @@ enum class Feed(val what: String, val forSpirit: String) {
     PET("기록하기", "쓰다듬기"),
     NOTICE("폰 앞에서 알아차리기", "마음 돌보기"),
     PEOPLE("사람과 이어지기", "함께하기"),
+    PLAN("플래너 계획 지키기", "약속 지키기"),
 }
 
 /** 하루 동안 한 일 (기록지 하루: 오전 6시 ~ 다음 날 오전 6시) */
@@ -25,6 +26,7 @@ data class SpiritDay(
     val notes: List<Note> = emptyList(),
     val noticed: Int = 0,
     val changed: Int = 0,
+    val planDone: Int = 0,
 )
 
 data class Gain(val feed: Feed, val points: Int, val detail: String)
@@ -54,6 +56,7 @@ object SpiritCalc {
         if (d.noticed > 0) add(Gain(Feed.NOTICE, minOf(8, d.noticed * 2 + d.changed * 2),
             if (d.changed > 0) "${d.noticed}번 알아차리고 ${d.changed}번 멈춤" else "${d.noticed}번 알아차림"))
         if (d.notes.any(::withPeople)) add(Gain(Feed.PEOPLE, 4, "누군가와 이어진 시간"))
+        if (d.planDone > 0) add(Gain(Feed.PLAN, minOf(9, d.planDone * 3), "${d.planDone}개 지킴"))
     }
 
     fun total(days: List<SpiritDay>): Int = days.sumOf { d -> gains(d).sumOf { it.points } }
@@ -159,6 +162,7 @@ object SpiritCalc {
         val g = gains(today)
         fun has(f: Feed) = g.firstOrNull { it.feed == f }
         val good = when {
+            has(Feed.PLAN) != null -> "오늘 플래너 ${today.planDone}개 지켰잖아. 오빠가 정한 거 오빠가 지킨 거야."
             has(Feed.MEAL) != null -> "오늘 공부 ${HabitCalc.minText(today.studyMin)} 한 거, 그거 오빠가 해낸 거야. 덕분에 나 배불러."
             has(Feed.NOTICE) != null -> "폰 앞에서 한 번 멈췄잖아. 그거 제일 어려운 건데 해냈어."
             yesterday?.sleptOnPlan == true -> "어젯밤 약속한 시간에 누웠잖아. 덕분에 나도 푹 잤어."

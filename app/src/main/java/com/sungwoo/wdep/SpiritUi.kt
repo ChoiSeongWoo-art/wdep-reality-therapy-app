@@ -59,7 +59,9 @@ object SpiritData {
         val study = maxOf(sessions + (s.usage(date)?.study?.sum() ?: 0), s.dailyStudy(date) ?: 0)
         val slept = s.pressAt(date)?.let { !it.isAfter(targetBed(date, s.bedtime)) } ?: false
         val (noticed, changed) = s.workThrough(date)
-        return SpiritDay(date, study, slept, s.move(date)?.steps?.sum() ?: 0, s.notes(date), noticed, changed)
+        val all = s.studyAll(now)
+        val planDone = s.planBlocks(date).count { PlannerCalc.result(it, all, now).state == PlanResult.State.DONE }
+        return SpiritDay(date, study, slept, s.move(date)?.steps?.sum() ?: 0, s.notes(date), noticed, changed, planDone)
     }
 
     class Snapshot(
@@ -186,7 +188,7 @@ fun SpiritTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }) {
             Spacer(Modifier.height(8.dp))
             val gains = SpiritCalc.gains(s.today)
             if (gains.isEmpty()) {
-                Text("공부, 걷기, 기록하기, 약속한 시간에 눕기, 폰 앞에서 알아차리기, 사람과 얘기하기. 뭐든 하나 하면 여기 쌓여요.", fontSize = 13.sp, color = Sub, lineHeight = 19.sp)
+                Text("플래너 지키기, 공부, 걷기, 기록하기, 약속한 시간에 눕기, 폰 앞에서 알아차리기, 사람과 얘기하기. 뭐든 하나 하면 여기 쌓여요.", fontSize = 13.sp, color = Sub, lineHeight = 19.sp)
             }
             gains.forEach { g ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {

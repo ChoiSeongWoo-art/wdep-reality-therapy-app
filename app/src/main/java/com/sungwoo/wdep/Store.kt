@@ -97,6 +97,28 @@ class Store(ctx: Context) {
     /** 오늘 밤 '지금 잘게요'를 눌렀는지 */
     fun sleptTonight(): Boolean = p.getString("sleptKey", "") == nightKey().toString()
 
+    // ---------- 스터디 플래너 ----------
+    fun planBlocks(): List<PlanBlock> {
+        val a = runCatching { JSONArray(p.getString("planBlocks", "[]")!!) }.getOrDefault(JSONArray())
+        return (0 until a.length()).mapNotNull { runCatching { PlanBlock.from(a.getJSONObject(it)) }.getOrNull() }
+    }
+
+    fun planBlocks(date: LocalDate): List<PlanBlock> = planBlocks().filter { it.date == date }.sortedBy { it.from }
+
+    /** 같은 id가 있으면 고치고, 없으면 더한다. 60일 지난 계획은 지운다 */
+    fun savePlanBlock(b: PlanBlock) {
+        val keep = LocalDate.now().minusDays(60)
+        val a = JSONArray()
+        (planBlocks().filter { it.id != b.id && it.date.isAfter(keep) } + b).sortedBy { it.from }.forEach { a.put(it.toJson()) }
+        p.edit().putString("planBlocks", a.toString()).apply()
+    }
+
+    fun deletePlanBlock(id: Long) {
+        val a = JSONArray()
+        planBlocks().filter { it.id != id }.forEach { a.put(it.toJson()) }
+        p.edit().putString("planBlocks", a.toString()).apply()
+    }
+
     // ---------- 키우는 정령 ----------
     var spiritName: String
         get() = p.getString("spiritName", "물방울") ?: "물방울"

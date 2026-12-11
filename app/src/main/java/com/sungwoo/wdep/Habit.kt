@@ -140,12 +140,33 @@ object HabitWatch {
         if (s.enforce && s.inWindow()) return            // 취침 시간에는 취침 점검이 따로 있음
         if (pkg in Usage.studyApps(ctx, s)) return        // 공부 앱은 세지 않음
         val nowMs = System.currentTimeMillis()
+        val now = LocalDateTime.now()
+        val label = Usage.labelOf(ctx, pkg)
+        // 스터디 플래너에 적은 공부 시간이면, 다른 앱을 10분만 써도 정령이 나타난다
+        val plans = s.planBlocks(now.toLocalDate()) + s.planBlocks(now.toLocalDate().minusDays(1))
+        val block = PlannerCalc.current(plans, now)
+        if (block != null) {
+            if (nowMs - s.lastNudgeAt < PlannerCalc.COOLDOWN_MIN * 60_000) return
+            val since = Duration.between(block.from, now).toMinutes().toInt().coerceIn(1, 60)
+            val used = Usage.recentMinutes(ctx, pkg, since)
+            if (used < PlannerCalc.NUDGE_MIN) return
+            val all = s.studyAll(now)
+            val done = plans.count { it.date == block.date && PlannerCalc.result(it, all, now).state == PlanResult.State.DONE }
+            val lines = PlannerCalc.nudge(now, block, label, used, PlannerCalc.studiedIn(block, all, now), done)
+            s.lastNudgeAt = nowMs
+            s.addNudge(now, label, used, true)
+            ctx.startActivity(
+                Intent(ctx, HabitNudgeActivity::class.java)
+                    .putExtra("lines", lines.toTypedArray())
+                    .putExtra("plan", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            )
+            return
+        }
         if (nowMs - s.lastNudgeAt < HabitCalc.COOLDOWN_MIN * 60_000) return
         val min = Usage.recentMinutes(ctx, pkg, 60)
-        val label = Usage.labelOf(ctx, pkg)
         val today = Usage.sheetToday()
         val days = (1L..14L).mapNotNull { s.usage(today.minusDays(it)) }
-        val now = LocalDateTime.now()
         val match = HabitCalc.match(HabitCalc.patterns(days), UsageCalc.slotOf(now), label)
         if (!HabitCalc.shouldNudge(min, match)) return
         val note = s.notes().lastOrNull { !it.time.isAfter(now) && Duration.between(it.time, now).toMinutes() <= 120 }
@@ -171,6 +192,7 @@ class HabitNudgeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val lines = intent.getStringArrayExtra("lines")?.toList() ?: emptyList()
+        val plan = intent.getBooleanExtra("plan", false)
         val store = Store(this)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { store.addWorkThrough(noticed = true); finish() }
@@ -179,8 +201,11 @@ class HabitNudgeActivity : ComponentActivity() {
             AppTheme {
                 HabitNudgeScreen(lines,
                     onNoticed = { store.addWorkThrough(noticed = true); finish() },
+                    plan = plan,
                     onStop = {
                         store.addWorkThrough(noticed = true, changed = true)
+                        // 플래너 시간이면 공부 시작을 대신 눌러 준다
+                        if (plan && store.studyOpen("manual") == null) store.setStudyOpen("manual", LocalDateTime.now())
                         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         finish()
                     })
@@ -194,7 +219,7 @@ class HabitNudgeActivity : ComponentActivity() {
  * 정령은 아래에서 떠오르고(3D 파일이 있으면 3D로 움직임), 말풍선에 한 줄씩 말이 나온다.
  */
 @Composable
-internal fun HabitNudgeScreen(lines: List<String>, onNoticed: () -> Unit, onStop: () -> Unit, animate: Boolean = true) {
+internal fun HabitNudgeScreen(lines: List<String>, onNoticed: () -> Unit, onStop: () -> Unit, animate: Boolean = true, plan: Boolean = false) {
     var shown by remember { mutableStateOf(if (animate) 0 else lines.size) }
     var rise by remember { mutableStateOf(!animate) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -227,10 +252,10 @@ internal fun HabitNudgeScreen(lines: List<String>, onNoticed: () -> Unit, onStop
             ) { SpiritMini(Modifier.fillMaxSize()) }
             Button(onClick = onStop, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3E8BE8))) {
-                Text("알았어, 그만할게", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (plan) "알았어, 지금 공부할게" else "알았어, 그만할게", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
             TextButton(onClick = onNoticed, modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                Text("알았어, 조금만 더", fontSize = 15.sp, color = Color(0xFFE5E8EB))
+                Text(if (plan) "5분만 더 하고 할게" else "알았어, 조금만 더", fontSize = 15.sp, color = Color(0xFFE5E8EB))
             }
         }
     }

@@ -74,8 +74,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 internal fun MainScreen(tick: Int, now: () -> java.time.LocalDateTime = { java.time.LocalDateTime.now() }) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("정령", "수면", "활동", "설정")
-    val icons = listOf("✦", "☾", "◷", "⚙")
+    val tabs = listOf("정령", "공부", "수면", "활동", "설정")
+    val icons = listOf("✦", "✎", "☾", "◷", "⚙")
     Scaffold(
         containerColor = Paper,
         bottomBar = {
@@ -98,8 +98,9 @@ internal fun MainScreen(tick: Int, now: () -> java.time.LocalDateTime = { java.t
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
                 0 -> SpiritTab(tick, now)
-                1 -> SleepTab(tick)
-                2 -> ActivityTab(tick)
+                1 -> PlannerTab(tick, now)
+                2 -> SleepTab(tick)
+                3 -> ActivityTab(tick)
                 else -> SettingsTab(tick)
             }
         }

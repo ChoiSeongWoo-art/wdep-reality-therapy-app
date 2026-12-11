@@ -148,6 +148,14 @@ class ScreensTest {
         s.addWorkThrough(noticed = true, changed = true, date = day)
         s.mergeSpiritLedger(mapOf(day.minusDays(20).toString() to 190))
 
+        // 스터디 플래너: 오전 계획은 지켰고, 오후 계획은 조금만 했고, 저녁 계획은 지금
+        s.addStudySession(at(9, 10), at(10, 25))
+        s.addStudySession(at(14, 20), at(14, 45))
+        s.savePlanBlock(PlanBlock(1, day, LocalTime.of(9, 0), LocalTime.of(10, 30), "집단심리학 SYMLOG 보고서"))
+        s.savePlanBlock(PlanBlock(2, day, LocalTime.of(14, 0), LocalTime.of(15, 30), "성격심리학 복습"))
+        s.savePlanBlock(PlanBlock(3, day, LocalTime.of(18, 30), LocalTime.of(20, 0), "통계 과제"))
+        s.savePlanBlock(PlanBlock(4, day, LocalTime.of(21, 0), LocalTime.of(22, 0), "영어 단어"))
+
         // 내 심리검사, 내 생애사
         s.saveDoc(BgDoc(100, BgDoc.TEST, "TCI", "2025-03-14",
             "자극추구 42, 위험회피 81, 사회적 민감성 68, 인내력 35\n자율성 30, 연대감 62, 자기초월 40"))
@@ -173,7 +181,10 @@ class ScreensTest {
         rule.onNodeWithText("정령 모습 파일").performScrollTo()
         shot("02-정령-아래")
 
-        // 2. 수면
+        // 2. 공부 계획
+        tab("공부"); shot("15-공부-플래너")
+
+        // 3. 수면
         tab("수면"); shot("03-수면")
 
         // 3. 활동-기분기록지 (어제 기록지로 넘김)
@@ -203,6 +214,7 @@ class ScreensTest {
         // 글 입력 칸의 커서가 깜박여서 화면이 계속 바뀌므로, 시계를 멈추고 찍는다
         rule.mainClock.autoAdvance = false
         rule.onNodeWithText("TCI").performClick()
+        rule.mainClock.advanceTimeBy(800)
         shot("10-심리검사-고치기", idle = false)
         rule.onNodeWithText("취소").performClick()
         rule.mainClock.advanceTimeBy(800)
@@ -211,6 +223,7 @@ class ScreensTest {
         rule.onNodeWithText("내 생애사").performScrollTo().performClick()
         dialogShot("11-내생애사")
         rule.onNodeWithText("+ 생애사 넣기").performClick()
+        rule.mainClock.advanceTimeBy(800)
         shot("12-생애사-새로쓰기", idle = false)
     }
 
@@ -221,6 +234,15 @@ class ScreensTest {
             Note(9, now.minusMinutes(75), "나만 뒤처진 것 같다. 다들 벌써 끝냈다.", "월영동"), 70, 4000)
         rule.setContent { AppTheme { HabitNudgeScreen(lines, {}, {}, animate = false) } }
         shot("14-오래쓰기-알림")
+    }
+
+    @Test
+    fun planNudgeScreen() {
+        val d = LocalDate.of(2026, 12, 10)
+        val b = PlanBlock(3, d, LocalTime.of(18, 30), LocalTime.of(20, 0), "통계 과제")
+        val lines = PlannerCalc.nudge(d.atTime(18, 52), b, "인스타그램", 14, 0, 1)
+        rule.setContent { AppTheme { HabitNudgeScreen(lines, {}, {}, animate = false, plan = true) } }
+        shot("16-공부시간-정령")
     }
 
     @Test
