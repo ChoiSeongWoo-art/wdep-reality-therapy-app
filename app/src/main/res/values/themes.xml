@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#FFF5F4F1</item>
-        <item name="android:windowLightStatusBar">true</item>
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#FF060C1F</item>
+        <item name="android:navigationBarColor">#FF12224A</item>
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 
     <!-- 정령이 쓰던 앱 위로 나타나는 화면: 뒤의 앱이 비쳐 보이게 -->
-    <style name="Overlay" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Overlay" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowNoTitle">true</item>

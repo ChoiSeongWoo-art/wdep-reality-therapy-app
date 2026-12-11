@@ -13,6 +13,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -118,13 +119,13 @@ object SpiritModels {
     }.getOrNull()
 }
 
-private val Sky = Color(0xFFEAF4FF)
-private val Water = Color(0xFF5AAEF2)
-private val Sub = Color(0xFF6B7684)
+private val Sky = PanelHi
+private val Water = Accent
+private val Sub = TextMid
 private val STAGE_SCALE = listOf(0.80f, 0.86f, 0.93f, 0.97f, 1f)
 
 @Composable
-fun SpiritTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }) {
+fun SpiritTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }, onGoStudy: () -> Unit = {}) {
     val ctx = LocalContext.current
     val store = remember { Store(ctx) }
     var snap by remember { mutableStateOf<SpiritData.Snapshot?>(null) }
@@ -147,84 +148,103 @@ fun SpiritTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }) {
     val lines = remember(s, fixVer) { Voice.apply(SpiritCalc.lines(now(), s.today, s.yesterday, s.peopleDaysRecent), fixes) }
     val kind = remember(stage, filesVer) { SpiritModels.forStage(ctx, stage) }
 
+    val t = now()
+    val openStudy = remember(tick, fixVer) { store.studyOpen("manual") }
+    val plan = remember(tick) { PlannerCalc.current(store.planBlocks(t.toLocalDate()), t) }
+
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // 위: 레벨과 이름, 자라기 막대
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp).background(PanelHi, CircleShape).border(2.dp, Accent, CircleShape), contentAlignment = Alignment.Center) {
+                Text("Lv.${stage + 1}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextHi)
+            }
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(SpiritCalc.STAGES[stage].name, fontSize = 14.sp, color = Water, fontWeight = FontWeight.SemiBold)
-                Text(name, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { renaming = true })
+                Text(SpiritCalc.STAGES[stage].name, style = Type.small)
+                Text(name, style = Type.title, modifier = Modifier.clickable { renaming = true })
             }
             if (s.gained > 0) {
-                Text("+${s.gained}", color = Color.White, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.background(Water, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp))
+                Text("+${s.gained}", color = Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                    modifier = Modifier.background(PanelHi, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp))
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LinearProgressIndicator(
+                progress = { SpiritCalc.progress(s.total) },
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+                color = Accent, trackColor = PanelHi, drawStopIndicator = {}, gapSize = 0.dp,
+            )
+            Row {
+                Text("힘 ${s.total}", style = Type.small, modifier = Modifier.weight(1f))
+                val next = SpiritCalc.toNext(s.total)
+                Text(if (next == null) "다 자랐어요" else "다음 모습까지 $next", style = Type.small)
             }
         }
 
         SpiritStage(stage, kind, cheer, onTap = { cheer++ })
 
-        SoftCard {
-            lines.forEachIndexed { i, l ->
-                Text(l.text, fontSize = 16.sp, lineHeight = 24.sp, color = Ink)
-                if (i < lines.lastIndex) Spacer(Modifier.height(10.dp))
-            }
+        // 정령의 말풍선
+        Column(
+            Modifier.fillMaxWidth().background(Color(0x1FFFFFFF), RoundedCornerShape(24.dp)).border(1.dp, Line, RoundedCornerShape(24.dp))
+                .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            lines.forEach { l -> Text(l.text, style = Type.body) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (fixes.isNotEmpty()) TextButton(onClick = { showFixes = !showFixes }, contentPadding = PaddingValues(0.dp)) {
-                    Text(if (showFixes) "고쳐 준 말 접기" else "고쳐 준 말 ${fixes.size}개", fontSize = 13.sp, color = Sub)
+                    Text(if (showFixes) "접기" else "고쳐 준 말 ${fixes.size}", style = Type.small)
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { fixing = true }, contentPadding = PaddingValues(0.dp)) {
-                    Text("이건 아니야", fontSize = 13.sp, color = Sub)
-                }
-            }
-            if (showFixes && fixes.isNotEmpty()) {
-                Text("고친 말은 같은 상황이 오면 그 말투로 나오고, 아침 하루 얘기에도 예시로 쓰여요.", fontSize = 12.sp, color = Sub, lineHeight = 18.sp)
-                Spacer(Modifier.height(8.dp))
-                VoiceFixesList(fixes, onDelete = { store.deleteVoiceFix(it.at); fixVer++ })
+                TextButton(onClick = { fixing = true }, contentPadding = PaddingValues(0.dp)) { Text("이건 아니야", style = Type.small) }
             }
         }
+        if (showFixes && fixes.isNotEmpty()) VoiceFixesList(fixes, onDelete = { store.deleteVoiceFix(it.at); fixVer++ })
 
-        SoftCard {
-            val next = SpiritCalc.toNext(s.total)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("자라기", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(if (next == null) "다 자랐어요" else "다음 모습까지 $next", fontSize = 13.sp, color = Sub)
-            }
-            Spacer(Modifier.height(10.dp))
-            LinearProgressIndicator(
-                progress = { SpiritCalc.progress(s.total) },
-                modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)),
-                color = Water, trackColor = Sky, drawStopIndicator = {}, gapSize = 0.dp,
+        // 할 일 하나
+        Button(
+            onClick = {
+                if (openStudy == null) store.setStudyOpen("manual", LocalDateTime.now())
+                onGoStudy()
+            },
+            modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
+        ) {
+            Text(
+                when {
+                    openStudy != null -> "공부 중 · ${HabitCalc.minText(java.time.Duration.between(openStudy, t).toMinutes().toInt().coerceAtLeast(0))}"
+                    plan != null -> "${plan.subject.ifBlank { "공부" }} 시작"
+                    else -> "공부 시작"
+                },
+                fontSize = 17.sp, fontWeight = FontWeight.Bold,
             )
-            Spacer(Modifier.height(6.dp))
-            Text("지금까지 받은 힘 ${s.total}", fontSize = 12.sp, color = Sub)
         }
 
-        SoftCard {
-            Text("오늘 정령에게 준 것", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        // 오늘 받은 힘
+        NightPanel {
+            Text("오늘 받은 힘", style = Type.head)
             Spacer(Modifier.height(8.dp))
             val gains = SpiritCalc.gains(s.today)
-            if (gains.isEmpty()) {
-                Text("플래너 지키기, 공부, 걷기, 기록하기, 약속한 시간에 눕기, 폰 앞에서 알아차리기, 사람과 얘기하기. 뭐든 하나 하면 여기 쌓여요.", fontSize = 13.sp, color = Sub, lineHeight = 19.sp)
-            }
+            if (gains.isEmpty()) Text("아직 없어요", style = Type.small)
             gains.forEach { g ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).background(Sky, CircleShape), contentAlignment = Alignment.Center) {
-                        Text(g.feed.forSpirit.take(1), color = Water, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).background(PanelHi, CircleShape), contentAlignment = Alignment.Center) {
+                        Text(g.feed.forSpirit.take(1), color = Accent, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(g.feed.forSpirit, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("${g.feed.what} · ${g.detail}", fontSize = 12.sp, color = Sub)
+                        Text(g.feed.what, style = Type.body)
+                        Text(g.detail, style = Type.small)
                     }
-                    Text("+${g.points}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Water)
+                    Text("+${g.points}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Accent)
                 }
             }
         }
 
         ModelFilesCard(onChanged = { filesVer++; msg = it }, msg = msg)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
     }
 
     if (fixing) VoiceFixDialog(lines,
@@ -244,12 +264,7 @@ fun SpiritTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }) {
 }
 
 @Composable
-private fun SoftCard(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(22.dp)).padding(18.dp),
-        content = content
-    )
-}
+private fun SoftCard(content: @Composable ColumnScope.() -> Unit) = NightPanel(content = content)
 
 /** 정령이 서 있는 무대: 뒤의 빛, 3D 정령(또는 파일을 기다리는 모습), 앞의 물 고리와 물방울 */
 @Composable
@@ -265,8 +280,7 @@ private fun SpiritStage(stage: Int, kind: SpiritModels.Kind?, cheer: Int, onTap:
     val glow = 0.35f + 0.12f * stage + 0.08f * pulse
 
     Box(
-        Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(28.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFFDDEEFF), Color(0xFFF4F9FF), Color(0xFFFFFBF4))))
+        Modifier.fillMaxWidth().height(360.dp)
             .clickable(remember { MutableInteractionSource() }, null) { onTap() },
         contentAlignment = Alignment.Center
     ) {

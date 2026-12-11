@@ -74,7 +74,7 @@ fun DriveSection(tick: Int) {
     Text("구글 드라이브로 매일 기록 보내기", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("매일 오전 6시 30분쯤 전날 활동-기분기록지를 내 드라이브의 '${DriveSync.FOLDER}' 폴더에 글 파일로 올려요.", fontSize = 13.sp, color = Color.DarkGray)
+            Text("매일 오전 6시 30분쯤 전날 활동-기분기록지를 내 드라이브의 '${DriveSync.FOLDER}' 폴더에 글 파일로 올려요.", fontSize = 13.sp, color = TextMid)
         }
         Switch(
             checked = on, enabled = !busy,
@@ -88,8 +88,8 @@ fun DriveSection(tick: Int) {
             }
         )
     }
-    if (busy) Text("구글 로그인 중…", fontSize = 13.sp, color = Color.Gray)
-    if (status.isNotBlank()) Text(status, fontSize = 13.sp, color = if (on) Accent else Color.Gray)
+    if (busy) Text("구글 로그인 중…", fontSize = 13.sp, color = TextMid)
+    if (status.isNotBlank()) Text(status, fontSize = 13.sp, color = if (on) Accent else TextMid)
     if (on) {
         OutlinedButton(onClick = {
             DriveSync.runNow(ctx)
@@ -98,7 +98,7 @@ fun DriveSection(tick: Int) {
     }
     if (sha1 != null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("앱 서명 SHA-1 (구글 클라우드 등록에 써요)\n$sha1", fontSize = 11.sp, color = Color.Gray, modifier = Modifier.weight(1f))
+            Text("앱 서명 SHA-1 (구글 클라우드 등록에 써요)\n$sha1", fontSize = 11.sp, color = TextMid, modifier = Modifier.weight(1f))
             TextButton(onClick = {
                 ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("SHA-1", sha1))
                 Toast.makeText(ctx, "SHA-1을 복사했어요", Toast.LENGTH_SHORT).show()

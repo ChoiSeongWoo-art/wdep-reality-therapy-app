@@ -49,10 +49,10 @@ import java.util.Locale
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 private val MD = DateTimeFormatter.ofPattern("M/d")
 
-val OnTime = Color(0xFF2F6F73)
-val Late = Color(0xFFE08A2E)
-val NapGray = Color(0xFFB9B4AA)
-private val Track = Color(0xFFECE8DF)
+val OnTime = Color(0xFF5ED3C4)
+val Late = Color(0xFFFFB067)
+val NapGray = TextLo
+private val Track = PanelHi
 
 fun durText(m: Long): String = if (m < 60) "${m}분" else "${m / 60}시간 ${m % 60}분"
 
@@ -154,7 +154,7 @@ fun SleepTab(tick: Int) {
             TextButton(onClick = { reload++ }) { Text("다시 불러오기") }
         }
 
-        if (d == null) { Text("불러오는 중...", color = Color.Gray); return@Column }
+        if (d == null) { Text("불러오는 중...", color = TextMid); return@Column }
 
         // ── 한눈에 보기 ──
         Summary(d.nights, bed, days)
@@ -164,7 +164,7 @@ fun SleepTab(tick: Int) {
             selected = if (selected == key) null else key
         }
         LegendRow()
-        Text("줄을 누르면 그날 밤을 자세히 볼 수 있어요. 빈 날은 직접 넣을 수 있어요.", fontSize = 12.sp, color = Color.Gray)
+        Text("줄을 누르면 그날 밤을 자세히 볼 수 있어요. 빈 날은 직접 넣을 수 있어요.", fontSize = 12.sp, color = TextMid)
 
         selected?.let { key ->
             d.nights.firstOrNull { it.key == key }?.let { n ->
@@ -175,7 +175,7 @@ fun SleepTab(tick: Int) {
         }
 
         // ── 지난 기록 불러오기 ──
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
             Column(Modifier.padding(14.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("지난 기록 불러오기", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text("헬스 커넥트로 안 넘어온 지난 수면은 삼성 헬스 데이터 파일로 넣을 수 있어요.", fontSize = 13.sp)
@@ -205,7 +205,7 @@ fun SleepTab(tick: Int) {
                 Text((if (showRaw) "▲ " else "▼ ") + "원본 기록 ${d.raw.size}개 보기 (헬스 커넥트·파일)")
             }
             if (showRaw) {
-                Text("삼성 헬스 화면과 비교해 보세요. 여기 없는 날은 삼성 헬스가 아직 헬스 커넥트로 보내지 않은 거예요.", fontSize = 12.sp, color = Color.Gray)
+                Text("삼성 헬스 화면과 비교해 보세요. 여기 없는 날은 삼성 헬스가 아직 헬스 커넥트로 보내지 않은 거예요.", fontSize = 12.sp, color = TextMid)
                 d.raw.forEach { r ->
                     Text(
                         "${r.start.format(DateTimeFormatter.ofPattern("M/d HH:mm"))} → ${r.end.format(DateTimeFormatter.ofPattern("M/d HH:mm"))}" +
@@ -221,7 +221,7 @@ fun SleepTab(tick: Int) {
 
 @Composable
 private fun NoticeCard(text: String?, content: @Composable ColumnScope.() -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF6EBDD))) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(14.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (text != null) Text(text, fontSize = 14.sp)
             content()
@@ -294,9 +294,9 @@ fun Summary(nights: List<NightSleep>, bed: LocalTime, days: Int) {
 
 @Composable
 private fun StatBox(title: String, value: String, modifier: Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFFD7E8E6))) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(12.dp)) {
-            Text(title, fontSize = 12.sp, color = Color.DarkGray)
+            Text(title, fontSize = 12.sp, color = TextMid)
             Text(value, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         }
     }
@@ -346,7 +346,7 @@ fun SleepRows(
                 ticks.forEach { t ->
                     val x = maxWidth * ((t - lo) / span) - 15.dp
                     Text(
-                        hourLabel(t), fontSize = 10.sp, color = Color.Gray, maxLines = 1,
+                        hourLabel(t), fontSize = 10.sp, color = TextMid, maxLines = 1,
                         modifier = Modifier.offset(x = x.coerceIn(0.dp, maxWidth - 30.dp)).width(30.dp),
                         textAlign = TextAlign.Center
                     )
@@ -359,7 +359,7 @@ fun SleepRows(
             val pending = n.main.isEmpty() && n.key == currentKey && eveningNow
             Row(
                 Modifier.fillMaxWidth().height(32.dp)
-                    .background(if (isSel) Color(0xFFDDE9E8) else Color.Transparent, RoundedCornerShape(6.dp))
+                    .background(if (isSel) PanelHi else Color.Transparent, RoundedCornerShape(6.dp))
                     .clickable { onSelect(n.key) },
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -376,8 +376,8 @@ fun SleepRows(
                     when { m != null -> durText(m); pending -> "아직"; else -> "기록 없음" },
                     Modifier.width(durW).padding(end = 2.dp), fontSize = 11.sp, textAlign = TextAlign.End,
                     color = when {
-                        m == null -> Color.Gray
-                        n.source == "직접" -> Color.DarkGray
+                        m == null -> TextMid
+                        n.source == "직접" -> TextMid
                         else -> Ink
                     },
                     fontWeight = if (m != null) FontWeight.SemiBold else FontWeight.Normal
@@ -394,14 +394,14 @@ private fun DrawScope.drawRow(n: NightSleep, bed: LocalTime, wake: LocalTime, lo
     drawRoundRect(Track, Offset(0f, h * 0.2f), Size(w, h * 0.6f), CornerRadius(h * 0.3f))
     ticks.forEach { t ->
         val xx = ((t - lo) / span) * w
-        drawLine(Color(0x1A000000), Offset(xx, 0f), Offset(xx, h), 1f)
+        drawLine(Line, Offset(xx, 0f), Offset(xx, h), 1f)
     }
     // 목표 취침(빨간 점선)·기상(회색 점선)
     val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
     val xb = x(targetBed(n.key, bed))
     drawLine(Warn, Offset(xb, 0f), Offset(xb, h), 3f, pathEffect = dash)
     val xw = x(targetWake(n.key, wake))
-    drawLine(Color(0xFF8C99A3), Offset(xw, 0f), Offset(xw, h), 2f, pathEffect = dash)
+    drawLine(TextLo, Offset(xw, 0f), Offset(xw, h), 2f, pathEffect = dash)
     // 낮잠
     n.naps.forEach { s ->
         val x1 = x(s.start); val x2 = x(s.end)
@@ -453,7 +453,7 @@ private fun LegendBox(c: Color, t: String) {
 
 @Composable
 private fun NightDetail(n: NightSleep, bed: LocalTime, ctx: Context, onManual: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(14.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("${nightLabel(n.key)} 밤", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             val s = n.start; val e = n.end; val m = n.minutes
@@ -466,7 +466,7 @@ private fun NightDetail(n: NightSleep, bed: LocalTime, ctx: Context, onManual: (
                     color = if (diff <= 0) OnTime else Late, fontWeight = FontWeight.SemiBold
                 )
             } else {
-                Text("이 밤의 수면 기록이 없어요.", color = Color.Gray)
+                Text("이 밤의 수면 기록이 없어요.", color = TextMid)
             }
             n.naps.forEach { Text("따로 잔 잠 ${it.start.format(HM)}~${it.end.format(HM)} (${durText(it.minutes)})", fontSize = 13.sp) }
             Text(
@@ -480,7 +480,7 @@ private fun NightDetail(n: NightSleep, bed: LocalTime, ctx: Context, onManual: (
                 Text("취침 점검에 쓴 답", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 checks.forEach { c ->
                     val at = runCatching { java.time.LocalDateTime.parse(c.at).format(HM) }.getOrDefault("")
-                    Text("$at ${c.decision}: ${c.doing.ifBlank { "(안 씀)" }} (${c.eval})", fontSize = 13.sp, color = Color.DarkGray)
+                    Text("$at ${c.decision}: ${c.doing.ifBlank { "(안 씀)" }} (${c.eval})", fontSize = 13.sp, color = TextMid)
                 }
             }
             val src = when (n.source) {
@@ -488,7 +488,7 @@ private fun NightDetail(n: NightSleep, bed: LocalTime, ctx: Context, onManual: (
                 "직접" -> "직접 넣음"
                 else -> ""
             }
-            if (src.isNotEmpty()) Text("출처: $src", fontSize = 12.sp, color = Color.Gray)
+            if (src.isNotEmpty()) Text("출처: $src", fontSize = 12.sp, color = TextMid)
             if (n.source != "헬스") {
                 OutlinedButton(onClick = onManual) { Text(if (n.source == "직접") "직접 넣은 기록 고치기" else "이 밤 수면 직접 넣기") }
             }

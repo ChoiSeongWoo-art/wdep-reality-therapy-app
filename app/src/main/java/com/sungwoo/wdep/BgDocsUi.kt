@@ -35,7 +35,7 @@ fun BgDocsSection(tick: Int) {
     Text(
         "심리검사 결과와 직접 쓴 생애사를 넣어 두면, 기록을 분석할 때 배경으로 함께 봐요. 아주 민감한 정보예요. " +
             "휴대폰 안에 저장하고, 아래 '구글 드라이브로 매일 기록 보내기'를 켠 경우에만 드라이브로 올려요.",
-        fontSize = 13.sp, color = Color.DarkGray
+        fontSize = 13.sp, color = TextMid
     )
     listOf(BgDoc.TEST to "내 심리검사", BgDoc.LIFE to "내 생애사").forEach { (kind, label) ->
         Row(
@@ -70,7 +70,7 @@ private fun DocsScreen(kind: String, store: Store, onClose: () -> Unit) {
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D6))) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("민감한 정보예요", fontWeight = FontWeight.SemiBold)
                             Text(
@@ -80,12 +80,12 @@ private fun DocsScreen(kind: String, store: Store, onClose: () -> Unit) {
                             )
                             Text(
                                 "결과지 PDF나 이미 써 둔 파일은 드라이브의 '$folder' 폴더에 직접 넣어도 돼요. (폴더는 드라이브 보내기를 켜고 처음 올릴 때 생겨요. 없으면 같은 이름으로 만들어도 돼요.)",
-                                fontSize = 13.sp, color = Color.DarkGray
+                                fontSize = 13.sp, color = TextMid
                             )
                             if (!store.driveEnabled) Text("지금은 드라이브 보내기가 꺼져 있어서 휴대폰 안에만 있어요.", fontSize = 13.sp, color = Warn)
                         }
                     }
-                    if (docs.isEmpty()) Text("아직 없어요.", color = Color.Gray)
+                    if (docs.isEmpty()) Text("아직 없어요.", color = TextMid)
                     docs.forEach { d ->
                         Card(Modifier.fillMaxWidth().clickable { editing = d }) {
                             Column(Modifier.padding(12.dp)) {
@@ -96,7 +96,7 @@ private fun DocsScreen(kind: String, store: Store, onClose: () -> Unit) {
                                         if (d.files.isEmpty()) null else "첨부 ${d.files.size}개",
                                         if (store.driveEnabled) (if (d.uploaded >= d.updated) "드라이브에 올림" else "올리기 기다리는 중") else null,
                                     ).joinToString(" · "),
-                                    fontSize = 12.sp, color = Color.Gray
+                                    fontSize = 12.sp, color = TextMid
                                 )
                                 if (d.text.isNotBlank()) Text(d.text.take(80), fontSize = 13.sp, maxLines = 2)
                             }

@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -121,7 +122,7 @@ object HabitCalc {
      */
     fun message(now: LocalDateTime, app: String, minutesNow: Int, p: HeavyPattern?, note: Note?,
                 studyMinToday: Int = 0, stepsToday: Int = 0): List<Say> {
-        val out = mutableListOf(Say("habit.open", "오빠, 또 $app ${minutesNow}분째거든? 이제 그만.",
+        val out = mutableListOf(Say("habit.open", "오빠, $app ${minutesNow}분째 보고 있는 거 알지? 이제 내려놔.",
             mapOf("app" to app, "min" to "$minutesNow")))
         if (note != null) {
             val m = Duration.between(note.time, now).toMinutes()
@@ -211,7 +212,7 @@ class HabitNudgeActivity : ComponentActivity() {
             override fun handleOnBackPressed() { store.addWorkThrough(noticed = true); finish() }
         })
         setContent {
-            AppTheme {
+            AppTheme(sky = false) {
                 HabitNudgeScreen(lines,
                     onFix = { say, mine -> store.addVoiceFix(say, mine) },
                     onNoticed = { store.addWorkThrough(noticed = true); finish() },
@@ -247,25 +248,26 @@ internal fun HabitNudgeScreen(
     }
     val lift by androidx.compose.animation.core.animateFloatAsState(
         if (rise) 0f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 120f), label = "lift")
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Color(0x99101827))) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Color(0xCC050A1C))) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.Bottom,
         ) {
             // 말풍선
             Column(
-                Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(26.dp)).padding(22.dp),
+                Modifier.fillMaxWidth().background(Color(0xF0101C3C), RoundedCornerShape(24.dp))
+                    .border(1.dp, Line, RoundedCornerShape(24.dp)).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 shownLines.take(shown).forEachIndexed { i, sy ->
                     val l = sy.text
                     Text(l, fontSize = if (i == 0) 20.sp else 16.sp, lineHeight = if (i == 0) 28.sp else 24.sp,
                         fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
-                        color = if (i == 0) Color(0xFF191F28) else Color(0xFF4E5968))
+                        color = if (i == 0) TextHi else TextMid)
                 }
-                if (shown < lines.size) Text("…", fontSize = 20.sp, color = Color(0xFF8B95A1))
+                if (shown < lines.size) Text("…", fontSize = 20.sp, color = TextMid)
                 else TextButton(onClick = { fixing = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("이건 아니야", fontSize = 13.sp, color = Color(0xFF8B95A1))
+                    Text("이건 아니야", fontSize = 13.sp, color = TextMid)
                 }
             }
             // 말풍선 꼬리와 정령
@@ -274,11 +276,11 @@ internal fun HabitNudgeScreen(
                 contentAlignment = androidx.compose.ui.Alignment.Center,
             ) { SpiritMini(Modifier.fillMaxSize()) }
             Button(onClick = onStop, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3E8BE8))) {
+                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) {
                 Text(if (plan) "알았어, 지금 공부할게" else "알았어, 그만할게", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
             TextButton(onClick = onNoticed, modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                Text(if (plan) "5분만 더 하고 할게" else "알았어, 조금만 더", fontSize = 15.sp, color = Color(0xFFE5E8EB))
+                Text(if (plan) "5분만 더 하고 할게" else "알았어, 조금만 더", fontSize = 15.sp, color = TextMid)
             }
         }
     }
@@ -298,16 +300,14 @@ internal fun HabitSection(tick: Int) {
     val store = remember(tick) { Store(ctx) }
     var on by remember(tick) { mutableStateOf(store.habitNudge) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("폰을 오래 쓸 때 정령이 나타나기", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(
-                "지난 2주 동안 같은 시간대에 같은 앱을 오래 쓴 날이 3일 넘으면, 그 상황에서 20분이 지날 때 정령이 쓰던 앱 위로 나타나서 한마디 하고 대신 할 일을 정해 줘요. " +
-                    "어떤 상황이든 한 시간에 60분 가까이 쓰면 나타나요. 앱을 켜 두지 않아도 돼요. 접근성 권한이 켜져 있어야 해요.",
-                Modifier.weight(1f), fontSize = 14.sp, color = Color(0xFF55627A), lineHeight = 21.sp,
-            )
+            Column(Modifier.weight(1f)) {
+                Text("폰 오래 쓰면 정령 나오기", style = Type.head)
+                Text("접근성 권한 필요", style = Type.small)
+            }
             androidx.compose.material3.Switch(checked = on, onCheckedChange = { on = it; store.habitNudge = it })
         }
         val (n, c) = store.workThrough(Usage.sheetToday())
-        if (n + c > 0) Text("오늘 알아차린 횟수 ${n}번, 그 자리에서 멈춘 횟수 ${c}번", fontSize = 14.sp, color = Color(0xFF4C7BF4))
+        if (n + c > 0) Text("오늘 알아차린 횟수 ${n}번, 그 자리에서 멈춘 횟수 ${c}번", style = Type.small)
     }
 }

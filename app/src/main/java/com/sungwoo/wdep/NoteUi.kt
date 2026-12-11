@@ -157,7 +157,7 @@ fun NoteScreen(start: Note, isNew: Boolean, onDismiss: () -> Unit, onSave: (Note
                             else -> "📍 위치 넣기"
                         }
                         Text(
-                            label, fontSize = 15.sp, color = Color.Gray,
+                            label, fontSize = 15.sp, color = TextMid,
                             modifier = Modifier.weight(1f).clickable {
                                 if (Places.granted(ctx)) fetchPlace()
                                 else locLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -167,13 +167,13 @@ fun NoteScreen(start: Note, isNew: Boolean, onDismiss: () -> Unit, onSave: (Note
                     }
                     Box(
                         Modifier.size(130.dp).clip(RoundedCornerShape(14.dp))
-                            .border(BorderStroke(1.dp, Color(0xFFD9D4C9)), RoundedCornerShape(14.dp))
+                            .border(BorderStroke(1.dp, Line), RoundedCornerShape(14.dp))
                             .clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         contentAlignment = Alignment.Center
                     ) {
                         val b = thumb
                         if (b != null) Image(b.asImageBitmap(), "사진", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        else Text("🖼\n이미지 등록 +", fontSize = 13.sp, color = Color.Gray, textAlign = TextAlign.Center)
+                        else Text("🖼\n이미지 등록 +", fontSize = 13.sp, color = TextMid, textAlign = TextAlign.Center)
                     }
                     if (photo.isNotBlank()) {
                         TextButton(onClick = {
@@ -189,7 +189,7 @@ fun NoteScreen(start: Note, isNew: Boolean, onDismiss: () -> Unit, onSave: (Note
                     )
                     Text(
                         "자유롭게 적으면 돼요. 감정·생각·누구와 무슨 일이 있었는지는 AI가 글에서 나눠서 정리해요. 사진은 휴대폰 안에만 두고, 위치는 동네 이름만 저장해요.",
-                        fontSize = 12.sp, color = Color.Gray
+                        fontSize = 12.sp, color = TextMid
                     )
                     if (!isNew) {
                         TextButton(onClick = { confirmDelete = true }, contentPadding = PaddingValues(0.dp)) {
@@ -205,7 +205,7 @@ fun NoteScreen(start: Note, isNew: Boolean, onDismiss: () -> Unit, onSave: (Note
                     enabled = text.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp).height(56.dp),
                     shape = RoundedCornerShape(28.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF222222)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent),
                 ) { Text("확인", fontSize = 17.sp) }
             }
         }

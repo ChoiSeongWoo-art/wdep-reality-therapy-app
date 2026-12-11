@@ -19,6 +19,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -73,35 +76,60 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 internal fun MainScreen(tick: Int, now: () -> java.time.LocalDateTime = { java.time.LocalDateTime.now() }) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("정령", "공부", "수면", "활동", "설정")
-    val icons = listOf("✦", "✎", "☾", "◷", "⚙")
-    Scaffold(
-        containerColor = Paper,
-        bottomBar = {
-            NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
-                tabs.forEachIndexed { i, t ->
-                    NavigationBarItem(
-                        selected = tab == i, onClick = { tab = i },
-                        icon = { Text(icons[i], fontWeight = FontWeight.Bold, fontSize = 18.sp) },
-                        label = { Text(t, fontSize = 12.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Accent, selectedTextColor = Accent,
-                            unselectedIconColor = Color(0xFFB0B8C1), unselectedTextColor = Color(0xFFB0B8C1),
-                            indicatorColor = Color.Transparent,
-                        ),
-                    )
-                }
+    // 0 기록, 1 공부, 2 정령(가운데, 처음 화면), 3 잠, 4 설정
+    var tab by rememberSaveable { mutableIntStateOf(2) }
+    Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (tab) {
+                0 -> ActivityTab(tick)
+                1 -> PlannerTab(tick, now)
+                2 -> SpiritTab(tick, now, onGoStudy = { tab = 1 })
+                3 -> SleepTab(tick)
+                else -> SettingsTab(tick)
             }
         }
-    ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            when (tab) {
-                0 -> SpiritTab(tick, now)
-                1 -> PlannerTab(tick, now)
-                2 -> SleepTab(tick)
-                3 -> ActivityTab(tick)
-                else -> SettingsTab(tick)
+        GameMenu(tab) { tab = it }
+    }
+}
+
+private data class MenuItem(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+
+/** 아래 게임 메뉴. 가운데는 정령 */
+@Composable
+private fun GameMenu(selected: Int, onSelect: (Int) -> Unit) {
+    val items = listOf(
+        MenuItem("기록", androidx.compose.material.icons.Icons.Rounded.EditNote),
+        MenuItem("공부", androidx.compose.material.icons.Icons.Rounded.MenuBook),
+        MenuItem("정령", androidx.compose.material.icons.Icons.Rounded.AutoAwesome),
+        MenuItem("잠", androidx.compose.material.icons.Icons.Rounded.Bedtime),
+        MenuItem("설정", androidx.compose.material.icons.Icons.Rounded.Tune),
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+            .background(Color(0xCC0A1430), RoundedCornerShape(28.dp))
+            .border(1.dp, Line, RoundedCornerShape(28.dp))
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEachIndexed { i, it ->
+            val on = selected == i
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable { onSelect(i) }.padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (i == 2) {
+                    Box(
+                        Modifier.size(44.dp).background(
+                            androidx.compose.ui.graphics.Brush.radialGradient(listOf(Accent.copy(alpha = if (on) 0.55f else 0.3f), Color.Transparent)),
+                            androidx.compose.foundation.shape.CircleShape,
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(it.icon, it.label, tint = if (on) TextHi else TextMid, modifier = Modifier.size(28.dp)) }
+                } else {
+                    Icon(it.icon, it.label, tint = if (on) Accent else TextLo, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(it.label, fontSize = 12.sp, color = if (on) TextHi else TextLo, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                }
             }
         }
     }
@@ -164,7 +192,7 @@ private fun SettingsTab(tick: Int) {
     ) {
         Text("설정", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         if (locked) {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF3D9CF))) {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                 Text(
                     "지금은 취침 시간이라 ${wake.format(HM)}까지 설정을 바꿀 수 없어요.",
                     Modifier.padding(14.dp), color = Warn
@@ -190,7 +218,7 @@ private fun SettingsTab(tick: Int) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("취침 알림·전체 화면 점검·앱 막기 켜기")
-                Text("끄면 세 기능이 모두 멈춰요", fontSize = 12.sp, color = Color.Gray)
+                Text("끄면 세 기능이 모두 멈춰요", fontSize = 12.sp, color = TextMid)
             }
             Switch(checked = enforce, enabled = !locked, onCheckedChange = { enforce = it; apply() })
         }
@@ -226,7 +254,7 @@ private fun SettingsTab(tick: Int) {
         OutlinedButton(onClick = {
             ctx.startActivity(Intent(ctx, BedtimeActivity::class.java).putExtra("preview", true))
         }) { Text("취침 점검 화면 미리 보기") }
-        Text("기상 시각까지는 설정을 바꿀 수 없지만, 휴대폰 설정에서 접근성을 끄거나 앱을 지우는 건 막지 않아요.", fontSize = 12.sp, color = Color.Gray)
+        Text("기상 시각까지는 설정을 바꿀 수 없지만, 휴대폰 설정에서 접근성을 끄거나 앱을 지우는 건 막지 않아요.", fontSize = 12.sp, color = TextMid)
 
         HabitSection(tick)
 
@@ -239,13 +267,13 @@ private fun SettingsTab(tick: Int) {
         Text("기록 백업", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         Text(
             "앱을 지우거나 휴대폰을 바꾸면 기록이 사라져요. 백업 파일을 만들어 두면 나중에 그대로 불러올 수 있어요. 수면 그래프 중 헬스 커넥트 기록은 헬스 커넥트에 남아 있어서 따로 백업하지 않아요.",
-            fontSize = 13.sp, color = Color.Gray
+            fontSize = 13.sp, color = TextMid
         )
         key(backupTick) {
             val last = store.lastBackup
             Text(
                 if (last == null) "아직 백업 파일을 만든 적이 없어요." else "마지막 백업: ${last.format(DateTimeFormatter.ofPattern("M월 d일 HH:mm"))}",
-                fontSize = 14.sp, color = if (last == null) Warn else Color.DarkGray
+                fontSize = 14.sp, color = if (last == null) Warn else TextMid
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -255,7 +283,7 @@ private fun SettingsTab(tick: Int) {
             }
         }
         val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
-        Text("앱 버전 $version", fontSize = 12.sp, color = Color.Gray)
+        Text("앱 버전 $version", fontSize = 12.sp, color = TextMid)
         Spacer(Modifier.height(24.dp))
     }
 
@@ -296,7 +324,7 @@ private fun SettingRow(title: String, value: String, enabled: Boolean, onClick: 
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, Modifier.weight(1f))
-        Text(value, color = if (enabled) Accent else Color.Gray, fontWeight = FontWeight.SemiBold)
+        Text(value, color = if (enabled) Accent else TextMid, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -338,7 +366,7 @@ private fun AppPicker(
         title = { Text(title) },
         text = {
             Column {
-                Text(note, fontSize = 12.sp, color = Color.Gray)
+                Text(note, fontSize = 12.sp, color = TextMid)
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(apps, key = { it.pkg }) { a ->
                         Row(

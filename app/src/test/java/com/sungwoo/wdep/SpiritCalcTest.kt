@@ -40,7 +40,7 @@ class SpiritCalcTest {
         assertTrue(SpiritCalc.reframe("다들 나를 답답하게 볼 것 같았다", null)!!.text.contains("아무도 안 했거든"))
         assertEquals("'어차피 늦었다'래. 해 보지도 않고 결과부터 정했네? 그냥 지금 하나만 해 봐.", SpiritCalc.reframe("어차피 늦었다", null)!!.text)
         assertNull(SpiritCalc.reframe("오늘 학식 맛있었다", ev))
-        assertEquals("오늘도 맨날 이 모양이라서", SpiritCalc.clause("발표 준비를 하나도 못 했고 오늘도 맨날 이 모양이라서 짜증 난다", "맨날"))
+        assertEquals("오늘도 맨날 이 모양이라서 짜증 난다", SpiritCalc.clause("발표 준비를 하나도 못 했고 오늘도 맨날 이 모양이라서 짜증 난다", "맨날"))
     }
 
     @Test fun linesRememberTheDayAndEndOnSomethingDone() {

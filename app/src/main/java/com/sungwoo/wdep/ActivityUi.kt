@@ -34,10 +34,10 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 private const val DAYS_BACK = 60
-private val AutoFill = Color(0xFFDCEFEA)   // 폰 사용 기록으로 자동으로 채운 칸
-private val MyFill = Color.White            // 직접 적은 칸
-private val StudyFill = Color(0xFFFFEBB0)   // 공부 앱(열품타) 시간이 자동으로 들어간 칸
-private val Line = Color(0xFFD9D4C9)
+private val AutoFill = Color(0x334FD1C5)   // 폰 사용 기록으로 자동으로 채운 칸
+private val MyFill = PanelHi            // 직접 적은 칸
+private val StudyFill = Color(0x45FFD98A)   // 공부 앱(열품타) 시간이 자동으로 들어간 칸
+private val GridLine = Line
 private val WEEK_MD = DateTimeFormatter.ofPattern("M월 d일")
 
 /**
@@ -99,7 +99,7 @@ fun ActivityTab(tick: Int) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("활동-기분기록지", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text("무슨 활동을 했고 그때 어떤 기분이었는지 적어요. 칸을 누르면 고칠 수 있어요. 옆으로 밀면 다른 날이에요.", fontSize = 13.sp, color = Color.Gray)
+            Text("무슨 활동을 했고 그때 어떤 기분이었는지 적어요. 칸을 누르면 고칠 수 있어요. 옆으로 밀면 다른 날이에요.", fontSize = 13.sp, color = TextMid)
             if (!access) UsageBanner { Usage.openSettings(ctx) }
             if (!sleepReady) Text("잠든 시각과 일어난 시각을 워치 기록으로 채우려면 '수면' 탭에서 '수면 기록 읽기 허용'을 눌러 주세요.", fontSize = 12.sp, color = Warn)
             if (!heartReady) TextButton(onClick = { heartLauncher.launch(WATCH_PERMS) }, contentPadding = PaddingValues(0.dp)) {
@@ -120,10 +120,10 @@ fun ActivityTab(tick: Int) {
 
 @Composable
 private fun UsageBanner(onOpen: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D6))) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("활동 칸을 폰 사용 기록으로 자동으로 채우려면 '사용 정보 접근'을 켜 주세요.", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text("목록에서 '현실치료 WDEP'를 찾아 켜면 돼요. 어떤 앱을 언제 얼마나 썼는지만 읽고, 앱 안의 내용은 읽지 않아요. 설정에서 드라이브 보내기를 켜지 않으면 기록은 휴대폰 밖으로 나가지 않아요.", fontSize = 12.sp, color = Color.DarkGray)
+            Text("목록에서 '현실치료 WDEP'를 찾아 켜면 돼요. 어떤 앱을 언제 얼마나 썼는지만 읽고, 앱 안의 내용은 읽지 않아요. 설정에서 드라이브 보내기를 켜지 않으면 기록은 휴대폰 밖으로 나가지 않아요.", fontSize = 12.sp, color = TextMid)
             TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) { Text("사용 정보 접근 켜러 가기") }
         }
     }
@@ -166,7 +166,7 @@ private fun DaySheet(
                         nightLabel(date) + if (date == today) " 오늘" else "",
                         fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
                     )
-                    usage?.let { Text("폰 사용 모두 ${durText(it.totalMin.toLong())}", fontSize = 12.sp, color = Color.Gray) }
+                    usage?.let { Text("폰 사용 모두 ${durText(it.totalMin.toLong())}", fontSize = 12.sp, color = TextMid) }
                 }
                 TextButton(onClick = onNext, enabled = canNext) { Text("▶") }
             }
@@ -206,18 +206,18 @@ private fun DaySheet(
         item {
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(14.dp).background(AutoFill))
-                Text(" 폰 사용·워치 수면 자동 기록  ", fontSize = 12.sp, color = Color.Gray)
+                Text(" 폰 사용·워치 수면 자동 기록  ", fontSize = 12.sp, color = TextMid)
                 Box(Modifier.size(14.dp).background(StudyFill))
-                Text(" 공부 앱(열품타) 자동 기록", fontSize = 12.sp, color = Color.Gray)
+                Text(" 공부 앱(열품타) 자동 기록", fontSize = 12.sp, color = TextMid)
             }
             if (heart != null) Text(
                 "♥ 72/98 = 그 시간 워치 심박 평균/최고. ↑ 표시는 평소 안정 심박(${heart.baseline})보다 ${HeartCalc.HIGH_BY} 넘게 높았던 시간이고, HRV가 있으면 HRV를 보여 줘요. " +
                     "삼성 헬스 스트레스 점수는 다른 앱으로 넘어오지 않아서 이렇게 대신 보여 줘요. 스트레스 점수와 같지 않고, 운동해도 높아져요.",
-                fontSize = 12.sp, color = Color.Gray
+                fontSize = 12.sp, color = TextMid
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("시간 칸이 남색", fontSize = 12.sp, color = Color(0xFF3B4A6B), fontWeight = FontWeight.Bold)
-                Text(" = 취침 시간", fontSize = 12.sp, color = Color.Gray)
+                Text("시간 칸이 남색", fontSize = 12.sp, color = Color(0xFF2A3F78), fontWeight = FontWeight.Bold)
+                Text(" = 취침 시간", fontSize = 12.sp, color = TextMid)
             }
         }
         item {
@@ -230,7 +230,7 @@ private fun DaySheet(
             if (date.dayOfWeek == DayOfWeek.SUNDAY) WeekReview(date, store)
             else Text(
                 "일요일 기록지 맨 아래에서 그 주 기록을 검토할 수 있어요.",
-                fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(top = 12.dp)
+                fontSize = 12.sp, color = TextMid, modifier = Modifier.padding(top = 12.dp)
             )
         }
     }
@@ -267,7 +267,7 @@ private fun moodText(e: SlotEntry): String =
 @Composable
 private fun HeaderCell(text: String, modifier: Modifier) {
     Text(
-        text, modifier.background(Color(0xFFECE8DF)).padding(vertical = 6.dp),
+        text, modifier.background(Panel).padding(vertical = 6.dp),
         fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
     )
 }
@@ -281,14 +281,14 @@ private fun SlotRow(
 ) {
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 44.dp)
-            .clickable(onClick = onClick).background(Line).padding(bottom = 1.dp),
+            .clickable(onClick = onClick).background(GridLine).padding(bottom = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.width(70.dp).fillMaxHeight().background(if (bedtime) Color(0xFF3B4A6B) else Color(0xFFF2EFE8)), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(70.dp).fillMaxHeight().background(if (bedtime) Color(0xFF2A3F78) else Panel), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(label, fontSize = 12.sp, color = if (bedtime) Color.White else Color.DarkGray, textAlign = TextAlign.Center)
+                Text(label, fontSize = 12.sp, color = if (bedtime) Color.White else TextMid, textAlign = TextAlign.Center)
                 if (heart != null) Text("♥$heart", fontSize = 10.sp, color = if (bedtime) Color.White else Warn)
-                if (steps > 0) Text("걸음 $steps", fontSize = 10.sp, color = if (bedtime) Color.White else Color.DarkGray)
+                if (steps > 0) Text("걸음 $steps", fontSize = 10.sp, color = if (bedtime) Color.White else TextMid)
                 if (stress != null) Text(
                     if (stress.startsWith("HRV")) stress else "↑" + stress.substringAfter("+"),
                     fontSize = 10.sp, color = if (bedtime) Color.White else Warn
@@ -303,10 +303,10 @@ private fun SlotRow(
             Column {
                 if (act.isNotEmpty() || notes.isEmpty()) Text(
                     act.ifEmpty { if (future) "" else "+" },
-                    fontSize = 13.sp, color = if (act.isEmpty()) Color.LightGray else Ink
+                    fontSize = 13.sp, color = if (act.isEmpty()) TextLo else Ink
                 )
                 notes.forEach { Text(it, fontSize = 12.sp, color = Accent, maxLines = 2) }
-                if (place != null) Text("📍 $place", fontSize = 11.sp, color = Color.Gray, maxLines = 1)
+                if (place != null) Text("📍 $place", fontSize = 11.sp, color = TextMid, maxLines = 1)
             }
         }
         Box(
@@ -410,11 +410,11 @@ private fun WeekReview(sunday: LocalDate, store: Store) {
     var saved by remember(sunday) { mutableStateOf(true) }
     Card(
         Modifier.fillMaxWidth().padding(top = 16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFD7E8E6))
+        colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("이번 주 기록 검토 (${monday.format(WEEK_MD)}~${sunday.format(WEEK_MD)})", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("어떤 활동이 기분을 나아지게 하고, 어떤 활동이 처지게 했는지 돌아봐요.", fontSize = 13.sp, color = Color.DarkGray)
+            Text("어떤 활동이 기분을 나아지게 하고, 어떤 활동이 처지게 했는지 돌아봐요.", fontSize = 13.sp, color = TextMid)
             REVIEW_QUESTIONS.forEachIndexed { i, q ->
                 Text("${i + 1}. $q", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(
@@ -493,7 +493,7 @@ private fun StudyCard(date: LocalDate, today: LocalDate, store: Store, changed: 
                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold
                 )
             }
-            Text("워치로 켠 열품타 시간은 휴대폰으로 넘어오지 않아요. 공부를 시작하고 끝낼 때 여기서 눌러 주세요.", fontSize = 12.sp, color = Color.DarkGray)
+            Text("워치로 켠 열품타 시간은 휴대폰으로 넘어오지 않아요. 공부를 시작하고 끝낼 때 여기서 눌러 주세요.", fontSize = 12.sp, color = TextMid)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (date == today) {
                     if (open == null) {

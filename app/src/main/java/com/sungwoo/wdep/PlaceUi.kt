@@ -49,7 +49,7 @@ fun PlaceSection(tick: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             "켜면 기록지 시간 칸마다 머문 곳(집, 도서관, 동네 이름)이 자동으로 들어가요.",
-            fontSize = 13.sp, color = Color.DarkGray, modifier = Modifier.weight(1f)
+            fontSize = 13.sp, color = TextMid, modifier = Modifier.weight(1f)
         )
         Switch(checked = on, onCheckedChange = { v ->
             if (v) ask = true
@@ -62,10 +62,10 @@ fun PlaceSection(tick: Int) {
             ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
         }, contentPadding = PaddingValues(0.dp)) { Text("앱 권한 설정 열기") }
     }
-    if (msg.isNotBlank()) Text(msg, fontSize = 13.sp, color = Color.Gray)
+    if (msg.isNotBlank()) Text(msg, fontSize = 13.sp, color = TextMid)
 
     Text("자주 가는 곳 이름", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-    if (named.isEmpty()) Text("아직 없어요. 기록지 칸을 눌러 붙이거나, 지금 있는 곳에 붙일 수 있어요.", fontSize = 13.sp, color = Color.Gray)
+    if (named.isEmpty()) Text("아직 없어요. 기록지 칸을 눌러 붙이거나, 지금 있는 곳에 붙일 수 있어요.", fontSize = 13.sp, color = TextMid)
     named.forEach { p ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("📍 ${p.name}", Modifier.weight(1f))

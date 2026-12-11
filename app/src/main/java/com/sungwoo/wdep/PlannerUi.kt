@@ -69,7 +69,7 @@ internal fun PlannerTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.no
                 finished == 0 -> "계획 ${blocks.size}개. 계획한 시간에 다른 앱을 10분 넘게 쓰면 정령이 나타나요."
                 else -> "지난 계획 ${finished}개 중에 ${done}개 지켰어요. 지킨 계획은 정령을 자라게 해요."
             },
-            fontSize = 14.sp, color = Color(0xFF6B7684), lineHeight = 21.sp,
+            fontSize = 14.sp, color = TextMid, lineHeight = 21.sp,
         )
 
         // 공부 시작과 끝
@@ -104,7 +104,7 @@ internal fun PlannerTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.no
         // 계획 목록
         PlanCardBox {
             if (blocks.isEmpty()) {
-                Text("적어 둔 계획이 없어요", fontSize = 15.sp, color = Color(0xFF8B95A1))
+                Text("적어 둔 계획이 없어요", fontSize = 15.sp, color = TextMid)
             }
             results.forEachIndexed { i, r ->
                 if (i > 0) Spacer(Modifier.height(4.dp))
@@ -131,7 +131,7 @@ internal fun PlannerTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.no
         Text(
             "계획한 시간에 공부 앱이 아닌 앱을 10분 넘게 쓰면, 앱을 켜 두지 않아도 정령이 그 앱 위로 나타나요. " +
                 "'알았어, 지금 공부할게'를 누르면 공부 시작도 같이 눌러져요. 설정의 '폰을 오래 쓸 때 정령이 나타나기'가 켜져 있어야 해요.",
-            fontSize = 13.sp, color = Color(0xFF8B95A1), lineHeight = 20.sp,
+            fontSize = 13.sp, color = TextMid, lineHeight = 20.sp,
         )
         Spacer(Modifier.height(12.dp))
     }
@@ -146,18 +146,18 @@ internal fun PlannerTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.no
 
 @Composable
 private fun PlanCardBox(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(22.dp)).padding(18.dp), content = content)
+    NightPanel(Modifier.fillMaxWidth(), content = content)
 }
 
 @Composable
 private fun PlanRow(r: PlanResult, onEdit: () -> Unit) {
     val b = r.block
     val (label, color) = when (r.state) {
-        PlanResult.State.UPCOMING -> "예정" to Color(0xFF8B95A1)
+        PlanResult.State.UPCOMING -> "예정" to TextMid
         PlanResult.State.NOW -> "지금" to Accent
-        PlanResult.State.DONE -> "지켰어요" to Color(0xFF1AA46B)
-        PlanResult.State.PARTLY -> "조금 했어요" to Color(0xFFE38B1C)
-        PlanResult.State.MISSED -> "못 했어요" to Color(0xFFE5484D)
+        PlanResult.State.DONE -> "지켰어요" to Color(0xFF4ADE9A)
+        PlanResult.State.PARTLY -> "조금 했어요" to Color(0xFFFFB067)
+        PlanResult.State.MISSED -> "못 했어요" to Warn
     }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onEdit).padding(vertical = 10.dp),
@@ -165,13 +165,13 @@ private fun PlanRow(r: PlanResult, onEdit: () -> Unit) {
     ) {
         Column(Modifier.width(92.dp)) {
             Text(UsageCalc.clock(b.from), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-            Text("~ " + UsageCalc.clock(b.to), fontSize = 13.sp, color = Color(0xFF8B95A1))
+            Text("~ " + UsageCalc.clock(b.to), fontSize = 13.sp, color = TextMid)
         }
         Column(Modifier.weight(1f)) {
             Text(b.subject.ifBlank { "공부" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
             val sub = if (r.state == PlanResult.State.UPCOMING) "${HabitCalc.minText(b.minutes)} 계획"
             else "${HabitCalc.minText(b.minutes)} 중 ${HabitCalc.minText(r.studied)} 공부"
-            Text(sub, fontSize = 13.sp, color = Color(0xFF6B7684))
+            Text(sub, fontSize = 13.sp, color = TextMid)
         }
         Box(Modifier.background(color.copy(alpha = 0.12f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp)) {
             Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = color)
@@ -199,8 +199,8 @@ private fun PlanEditDialog(b: PlanBlock, onSave: (PlanBlock) -> Unit, onDelete: 
                     OutlinedButton(onClick = { pick(start, "시작 시각") { start = it } }, modifier = Modifier.weight(1f)) { Text("시작 " + UsageCalc.clock(b.date.atTime(start))) }
                     OutlinedButton(onClick = { pick(end, "끝 시각") { end = it } }, modifier = Modifier.weight(1f)) { Text("끝 " + UsageCalc.clock(b.date.atTime(end))) }
                 }
-                if (end == start) Text("시작과 끝이 같아요", fontSize = 13.sp, color = Color(0xFFE5484D))
-                else if (!end.isAfter(start)) Text("밤을 넘겨 다음 날 ${UsageCalc.clock(b.date.atTime(end))}까지예요", fontSize = 13.sp, color = Color(0xFF6B7684))
+                if (end == start) Text("시작과 끝이 같아요", fontSize = 13.sp, color = Warn)
+                else if (!end.isAfter(start)) Text("밤을 넘겨 다음 날 ${UsageCalc.clock(b.date.atTime(end))}까지예요", fontSize = 13.sp, color = TextMid)
             }
         },
         confirmButton = {
@@ -208,7 +208,7 @@ private fun PlanEditDialog(b: PlanBlock, onSave: (PlanBlock) -> Unit, onDelete: 
         },
         dismissButton = {
             Row {
-                if (onDelete != null) TextButton(onClick = onDelete) { Text("지우기", color = Color(0xFFE5484D)) }
+                if (onDelete != null) TextButton(onClick = onDelete) { Text("지우기", color = Warn) }
                 TextButton(onClick = onDismiss) { Text("취소") }
             }
         },

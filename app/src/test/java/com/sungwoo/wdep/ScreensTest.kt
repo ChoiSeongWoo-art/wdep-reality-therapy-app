@@ -176,7 +176,7 @@ class ScreensTest {
         rule.setContent { AppTheme { MainScreen(0, now = { at(19, 0) }) } }
 
         // 1. 정령 (첫 화면). 3D 파일이 없고 컴퓨터 시험이라 3D 대신 빛 덩어리로 보인다
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("자라기").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("오늘 받은 힘").fetchSemanticsNodes().isNotEmpty() }
         shot("01-정령")
         rule.onNodeWithText("정령 모습 파일").performScrollTo()
         shot("02-정령-아래")
@@ -185,10 +185,10 @@ class ScreensTest {
         tab("공부"); shot("15-공부-플래너")
 
         // 3. 수면
-        tab("수면"); shot("03-수면")
+        tab("잠"); shot("03-수면")
 
         // 3. 활동-기분기록지 (어제 기록지로 넘김)
-        tab("활동")
+        tab("기록")
         rule.waitForIdle()
         rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeRight(startX = left + 40f, endX = right - 40f) }
         rule.waitForIdle()

@@ -45,14 +45,14 @@ internal fun VoiceFixDialog(says: List<Say>, onSave: (Say, String) -> Unit, onDi
                 if (p == null) {
                     says.forEach { s ->
                         Text(s.text, fontSize = 15.sp, lineHeight = 22.sp, color = Ink,
-                            modifier = Modifier.fillMaxWidth().background(Color(0xFFF2F4F6), RoundedCornerShape(14.dp))
+                            modifier = Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(14.dp))
                                 .clickable { picked = s; mine = s.text }.padding(12.dp))
                     }
                 } else {
-                    Text(p.text, fontSize = 14.sp, lineHeight = 21.sp, color = Color(0xFF8B95A1))
+                    Text(p.text, fontSize = 14.sp, lineHeight = 21.sp, color = TextMid)
                     OutlinedTextField(mine, { mine = it }, label = { Text("정령이 이렇게 말하게") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                     Text("앱 이름, 시간, 과목, 내가 적은 말은 그대로 두면 다음에 그때그때 바뀌어서 들어가요.",
-                        fontSize = 12.sp, lineHeight = 18.sp, color = Color(0xFF8B95A1))
+                        fontSize = 12.sp, lineHeight = 18.sp, color = TextMid)
                 }
             }
         },
@@ -69,11 +69,11 @@ internal fun VoiceFixDialog(says: List<Say>, onSave: (Say, String) -> Unit, onDi
 internal fun VoiceFixesList(fixes: List<VoiceFix>, onDelete: (VoiceFix) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         fixes.asReversed().forEach { f ->
-            Column(Modifier.fillMaxWidth().border(1.dp, Color(0xFFE5E8EB), RoundedCornerShape(14.dp)).padding(12.dp)) {
-                Text(f.original, fontSize = 13.sp, lineHeight = 19.sp, color = Color(0xFFB0B8C1))
+            Column(Modifier.fillMaxWidth().border(1.dp, TextMid, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                Text(f.original, fontSize = 13.sp, lineHeight = 19.sp, color = TextLo)
                 Text(f.mine, fontSize = 15.sp, lineHeight = 22.sp, color = Ink, fontWeight = FontWeight.Medium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { onDelete(f) }) { Text("지우기", fontSize = 12.sp, color = Color(0xFF8B95A1)) }
+                    TextButton(onClick = { onDelete(f) }) { Text("지우기", fontSize = 12.sp, color = TextMid) }
                 }
             }
         }
