@@ -52,6 +52,8 @@ android {
 // 화면 캡처 테스트는 따로 돌린다 (릴리스 빌드의 테스트에서는 뺀다)
 tasks.withType<Test>().configureEach {
     if (name.contains("Release")) exclude("**/ScreensTest*")
+    // Robolectric 에서 화면을 그림으로 뜨려면 필요
+    systemProperty("robolectric.pixelCopyRenderMode", "hardware")
 }
 
 kotlin {
