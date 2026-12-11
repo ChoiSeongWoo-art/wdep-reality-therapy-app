@@ -230,7 +230,7 @@ class ScreensTest {
     fun habitScreen() {
         val now = LocalDateTime.now().withHour(23).withMinute(20)
         val lines = HabitCalc.message("성우", now, "유튜브", 25, HeavyPattern(17, "유튜브", 5, 50, 14),
-            Note(9, now.minusMinutes(75), "나만 뒤처진 것 같다. 다들 벌써 끝냈다."))
+            Note(9, now.minusMinutes(75), "나만 뒤처진 것 같다. 다들 벌써 끝냈다.", "월영동"), 70)
         rule.setContent { AppTheme { HabitNudgeScreen(lines, {}, {}) } }
         shot("14-오래쓰기-알림")
     }

@@ -20,6 +20,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -91,22 +95,27 @@ object HabitCalc {
         else -> "${min / 60}시간 ${min % 60}분"
     }
 
+    fun aYa(w: String) = w + when (batchim(w)) { true -> "아"; else -> "야" }
+
+    private fun minText(m: Int) = if (m >= 60) (if (m % 60 == 0) "${m / 60}시간" else "${m / 60}시간 ${m % 60}분") else "${m}분"
+
     /**
-     * 밖에서 지켜본 사람처럼 짧게 적는다. 묻지 않고, 본 것만 적는다.
-     * 예) "오후 11:20, 성우는 유튜브를 25분째 쓰고 있다. 지난 14일 동안 오후 11-12시에 유튜브를 오래 쓴 날이 5일이었다."
+     * 정령이 성우에게 직접, 반말로 건네는 말. 묻지 않고, 본 것과 그날 있었던 일만 말한다.
+     * good: 오늘 잘한 일 (예: 공부 시간). 있으면 마지막에 말한다.
      */
-    fun message(name: String, now: LocalDateTime, app: String, minutesNow: Int, p: HeavyPattern?, note: Note?): List<String> {
-        val who = name.ifBlank { "나" }
-        val out = mutableListOf("${UsageCalc.clock(now)}, ${eunNeun(who)} ${eulReul(app)} ${minutesNow}분째 쓰고 있다.")
+    fun message(name: String, now: LocalDateTime, app: String, minutesNow: Int, p: HeavyPattern?, note: Note?, studyMinToday: Int = 0): List<String> {
+        val call = if (name.isBlank()) "" else "${aYa(name)}, "
+        val out = mutableListOf("${call}지금 ${UsageCalc.clock(now)}이야. ${app} 켠 지 ${minutesNow}분 됐어.")
         if (note != null) {
             val m = Duration.between(note.time, now).toMinutes()
-            // '...'라고 / '...'이라고: 따옴표 안 마지막 글자에 맞춘다
             val q = firstSentence(note.text)
-            out += "${ago(m)} 전, ${eunNeun(who)} '$q'${iraGo(q).removePrefix(q)} 적었다."
+            val where = if (note.place.isNotBlank()) "${note.place}에서 " else ""
+            out += "${ago(m)} 전에 ${where}'$q'${iraGo(q).removePrefix(q)} 적었잖아. 그 마음이 아직 남아 있는 것 같아."
         }
         if (p != null) {
-            out += "지난 ${p.outOf}일 동안 ${UsageCalc.slotLabel(p.slot)}시에 ${eulReul(p.app)} 오래 쓴 날이 ${p.days}일이었다."
+            out += "지난 ${p.outOf}일 동안 이 시간쯤 ${eulReul(p.app)} 오래 본 날이 ${p.days}일이었어. 오늘도 그 흐름으로 가고 있어."
         }
+        if (studyMinToday >= 10) out += "오늘 공부한 ${minText(studyMinToday)}은 네가 해낸 거야. 그 하루를 여기서 지켜도 돼."
         return out
     }
 }
@@ -129,7 +138,12 @@ object HabitWatch {
         if (!HabitCalc.shouldNudge(min, match)) return
         val note = s.notes().lastOrNull { !it.time.isAfter(now) && Duration.between(it.time, now).toMinutes() <= 120 }
         s.lastNudgeAt = nowMs
-        val lines = HabitCalc.message(s.callName, now, label, min, match, note)
+        val study = s.studySessions().sumOf { seg ->
+            val a = maxOf(seg.start, today.atTime(UsageCalc.SHEET_START_HOUR, 0))
+            val b = minOf(seg.end, now)
+            if (b.isAfter(a)) Duration.between(a, b).toMinutes().toInt() else 0
+        } + (s.usage(today)?.study?.sum() ?: 0)
+        val lines = HabitCalc.message(s.callName, now, label, min, match, note, study)
         s.addNudge(now, label, min, match != null)
         ctx.startActivity(
             Intent(ctx, HabitNudgeActivity::class.java)
@@ -193,9 +207,9 @@ internal fun HabitNudgeScreen(lines: List<String>, onNoticed: () -> Unit, onStop
 @Composable
 internal fun HabitSection(tick: Int) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val store = androidx.compose.runtime.remember(tick) { Store(ctx) }
-    var on by androidx.compose.runtime.remember(tick) { androidx.compose.runtime.mutableStateOf(store.habitNudge) }
-    var name by androidx.compose.runtime.remember(tick) { androidx.compose.runtime.mutableStateOf(store.callName) }
+    val store = remember(tick) { Store(ctx) }
+    var on by remember(tick) { mutableStateOf(store.habitNudge) }
+    var name by remember(tick) { mutableStateOf(store.callName) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("폰을 오래 쓸 때 알려 주기", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

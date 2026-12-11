@@ -35,19 +35,21 @@ class HabitCalcTest {
         assertTrue(HabitCalc.shouldNudge(60, null))
     }
 
-    @Test fun messageIsObserverProseWithoutQuestion() {
+    @Test fun spiritSpeaksWithoutQuestion() {
         val now = LocalDateTime.of(2026, 12, 11, 23, 20)
-        val note = Note(1, LocalDateTime.of(2026, 12, 11, 22, 5), "나만 뒤처진 것 같다. 다들 벌써 끝냈다.")
-        val lines = HabitCalc.message("성우", now, "유튜브", 25, HeavyPattern(17, "유튜브", 5, 50, 14), note)
+        val note = Note(1, LocalDateTime.of(2026, 12, 11, 22, 5), "나만 뒤처진 것 같다. 다들 벌써 끝냈다.", "월영동")
+        val lines = HabitCalc.message("성우", now, "유튜브", 25, HeavyPattern(17, "유튜브", 5, 50, 14), note, 70)
         assertEquals(
             listOf(
-                "오후 11:20, 성우는 유튜브를 25분째 쓰고 있다.",
-                "1시간 15분 전, 성우는 '나만 뒤처진 것 같다'라고 적었다.",
-                "지난 14일 동안 오후 11-12시에 유튜브를 오래 쓴 날이 5일이었다.",
+                "성우야, 지금 오후 11:20이야. 유튜브 켠 지 25분 됐어.",
+                "1시간 15분 전에 월영동에서 '나만 뒤처진 것 같다'라고 적었잖아. 그 마음이 아직 남아 있는 것 같아.",
+                "지난 14일 동안 이 시간쯤 유튜브를 오래 본 날이 5일이었어. 오늘도 그 흐름으로 가고 있어.",
+                "오늘 공부한 1시간 10분은 네가 해낸 거야. 그 하루를 여기서 지켜도 돼.",
             ),
             lines,
         )
         assertTrue(lines.none { it.contains("?") })
+        assertEquals("지훈아", HabitCalc.aYa("지훈"))
     }
 
     @Test fun particles() {
