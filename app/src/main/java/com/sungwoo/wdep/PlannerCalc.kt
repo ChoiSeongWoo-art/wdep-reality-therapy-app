@@ -7,18 +7,29 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 
 /** 스터디 플래너의 공부 계획 한 칸. 끝이 시작보다 이르면 다음 날 새벽까지 이어진다 */
-data class PlanBlock(val id: Long, val date: LocalDate, val start: LocalTime, val end: LocalTime, val subject: String) {
+data class PlanBlock(
+    val id: Long, val date: LocalDate, val start: LocalTime, val end: LocalTime, val subject: String,
+    val task: String = "",        // 이번 칸에 할 범위 (예: "3장 끝내기", "41~55쪽 읽기")
+    val subjectId: Long = 0,      // 과목 목록의 과목 (자동으로 짠 칸)
+    val amount: Int = 0,          // 이번 칸에 할 양 (과목 단위로)
+    val auto: Boolean = false,    // 플래너가 알아서 짠 칸
+    val counted: Boolean = false, // 지킨 양을 과목 진도에 더했음
+) {
+    /** 화면과 정령 말에 쓰는 이름: "통계 3장 끝내기" */
+    val label: String get() = listOf(subject, task).filter { it.isNotBlank() }.joinToString(" ")
     val from: LocalDateTime get() = date.atTime(start)
     val to: LocalDateTime get() = if (end.isAfter(start)) date.atTime(end) else date.plusDays(1).atTime(end)
     val minutes: Int get() = Duration.between(from, to).toMinutes().toInt()
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("date", date.toString())
         .put("start", start.toString()).put("end", end.toString()).put("subject", subject)
+        .put("task", task).put("subjectId", subjectId).put("amount", amount).put("auto", auto).put("counted", counted)
 
     companion object {
         fun from(o: JSONObject) = PlanBlock(
             o.getLong("id"), LocalDate.parse(o.getString("date")),
             LocalTime.parse(o.getString("start")), LocalTime.parse(o.getString("end")), o.optString("subject"),
+            o.optString("task"), o.optLong("subjectId"), o.optInt("amount"), o.optBoolean("auto"), o.optBoolean("counted"),
         )
     }
 }
@@ -83,7 +94,7 @@ object PlannerCalc {
             doneBlocksToday > 0 -> Say("plan.kept", "오늘 계획 ${doneBlocksToday}개 지켜 놓고 이건 안 지킬 거냐?", v + ("done" to "$doneBlocksToday"))
             else -> Say("plan.notyet", "아직 시작도 안 했더라? 지금 하면 그래도 ${HabitCalc.minText(left)} 남았거든?", v + ("left" to HabitCalc.minText(left)))
         }
-        out += Say("plan.go", "폰 엎어 놓고 책 펴라. 공부 시작은 내가 눌러 줄게.", v)
+        out += Say("plan.go", "폰 엎어 놓고 책 펴자. 공부 시작은 내가 눌러 줄게.", v)
         return out
     }
 }

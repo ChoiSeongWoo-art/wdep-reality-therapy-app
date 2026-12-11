@@ -119,6 +119,54 @@ class Store(ctx: Context) {
         p.edit().putString("planBlocks", a.toString()).apply()
     }
 
+    // ---------- 오늘 할 일 자동으로 짜기: 과목, 요일 시간, 캘린더 ----------
+    fun subjects(): List<Subject> = Subject.listFrom(p.getString("subjects", "[]"))
+    fun saveSubjects(l: List<Subject>) = p.edit().putString("subjects", Subject.listToJson(l)).apply()
+    fun saveSubject(x: Subject) = saveSubjects(subjects().filter { it.id != x.id } + x)
+    fun deleteSubject(id: Long) = saveSubjects(subjects().filter { it.id != id })
+
+    fun weekSlots(): List<WeekSlot> = WeekSlot.listFrom(p.getString("weekSlots", "[]"))
+    fun saveWeekSlots(l: List<WeekSlot>) = p.edit().putString("weekSlots", WeekSlot.listToJson(l.sortedWith(compareBy({ it.day }, { it.start })))).apply()
+
+    /** 캘린더 일정을 피해서 짤지 */
+    var calendarOn: Boolean
+        get() = p.getBoolean("calendarOn", false)
+        set(v) = p.edit().putBoolean("calendarOn", v).apply()
+
+    /** 마지막으로 자동으로 짠 날 */
+    var autoPlanned: String
+        get() = p.getString("autoPlanned", "") ?: ""
+        set(v) = p.edit().putString("autoPlanned", v).apply()
+
+    /** 끝난 칸의 양을 과목 진도에 더한다 */
+    fun settlePlans(now: LocalDateTime) {
+        val (changed, subs) = AutoPlan.settle(planBlocks().filter { it.date.isAfter(now.toLocalDate().minusDays(3)) }, studyAll(now), now, subjects())
+        if (changed.isEmpty()) return
+        changed.forEach(::savePlanBlock)
+        saveSubjects(subs)
+    }
+
+    /** 오늘 할 일을 짠다. 이미 지난 칸과 직접 넣은 칸은 그대로 두고, 아직 안 한 자동 칸만 새로 짠다 */
+    fun makeToday(now: LocalDateTime, events: List<CalEvent>): AutoPlan.Result {
+        val date = now.toLocalDate()
+        settlePlans(now)
+        val keep = planBlocks(date).filter { !it.auto || !now.isBefore(it.from) }
+        planBlocks(date).filter { it.auto && now.isBefore(it.from) }.forEach { deletePlanBlock(it.id) }
+        val busy = events + keep.map { CalEvent(it.label, it.from, it.to) }
+        val r = AutoPlan.make(date, subjects(), weekSlots(), busy, now, System.currentTimeMillis())
+        r.blocks.forEach(::savePlanBlock)
+        autoPlanned = date.toString()
+        return r
+    }
+
+    // ---------- 지난 얘기: 정령이 한 말 ----------
+    fun spiritLog(): List<SpokenLine> = SpokenLine.listFrom(p.getString("spiritLog", "[]"))
+    fun logSpoken(l: SpokenLine) {
+        val cur = spiritLog()
+        val next = StageCalc.log(cur, l)
+        if (next !== cur) p.edit().putString("spiritLog", SpokenLine.listToJson(next)).apply()
+    }
+
     // ---------- 밥 사진: 끼니때 정령이 사진 보내라고 한다 ----------
     var mealAsk: Boolean
         get() = p.getBoolean("mealAsk", true)

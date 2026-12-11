@@ -14,7 +14,9 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.*
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -90,65 +92,52 @@ class MainActivity : ComponentActivity() {
 @Composable
 internal fun MainScreen(
     tick: Int, now: () -> java.time.LocalDateTime = { java.time.LocalDateTime.now() },
-    mealAsk: MealKind? = null, onMealAsked: () -> Unit = {},
+    mealAsk: MealKind? = null, onMealAsked: () -> Unit = {}, start: Screen = Screen.STAGE,
 ) {
-    // 0 기록, 1 공부, 2 정령(가운데, 처음 화면), 3 잠, 4 설정
-    var tab by rememberSaveable { mutableIntStateOf(2) }
-    LaunchedEffect(mealAsk) { if (mealAsk != null) tab = 2 }
-    Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (tab) {
-                0 -> ActivityTab(tick)
-                1 -> PlannerTab(tick, now)
-                2 -> SpiritTab(tick, now, onGoStudy = { tab = 1 }, mealAsk = mealAsk, onMealAsked = onMealAsked)
-                3 -> SleepTab(tick)
-                else -> SettingsTab(tick)
-            }
-        }
-        GameMenu(tab) { tab = it }
-    }
-}
-
-private data class MenuItem(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
-
-/** 아래 게임 메뉴. 가운데는 정령 */
-@Composable
-private fun GameMenu(selected: Int, onSelect: (Int) -> Unit) {
-    val items = listOf(
-        MenuItem("기록", androidx.compose.material.icons.Icons.Rounded.EditNote),
-        MenuItem("공부", androidx.compose.material.icons.Icons.Rounded.MenuBook),
-        MenuItem("정령", androidx.compose.material.icons.Icons.Rounded.AutoAwesome),
-        MenuItem("잠", androidx.compose.material.icons.Icons.Rounded.Bedtime),
-        MenuItem("설정", androidx.compose.material.icons.Icons.Rounded.Tune),
-    )
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-            .background(Color(0xCC0A1430), RoundedCornerShape(28.dp))
-            .border(1.dp, Line, RoundedCornerShape(28.dp))
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items.forEachIndexed { i, it ->
-            val on = selected == i
-            Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable { onSelect(i) }.padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (i == 2) {
-                    Box(
-                        Modifier.size(44.dp).background(
-                            androidx.compose.ui.graphics.Brush.radialGradient(listOf(Accent.copy(alpha = if (on) 0.55f else 0.3f), Color.Transparent)),
-                            androidx.compose.foundation.shape.CircleShape,
-                        ),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(it.icon, it.label, tint = if (on) TextHi else TextMid, modifier = Modifier.size(28.dp)) }
-                } else {
-                    Icon(it.icon, it.label, tint = if (on) Accent else TextLo, modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.height(4.dp))
-                    Text(it.label, fontSize = 12.sp, color = if (on) TextHi else TextLo, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+    // 처음은 정령 무대. 위로 밀면 기록, 아래로 밀면 지난 얘기, 왼쪽으로 밀면 나에 대해
+    var screen by rememberSaveable { mutableStateOf(start) }
+    LaunchedEffect(mealAsk) { if (mealAsk != null) screen = Screen.STAGE }
+    BackHandler(enabled = screen != Screen.STAGE) { screen = Screen.STAGE }
+    Box(Modifier.fillMaxSize().systemBarsPadding()) {
+        AnimatedContent(
+            targetState = screen,
+            transitionSpec = {
+                val (inn, out) = slideFor(if (targetState == Screen.STAGE) initialState else targetState, toStage = targetState == Screen.STAGE)
+                inn togetherWith out
+            },
+            label = "screen",
+        ) { sc ->
+            if (sc == Screen.STAGE) {
+                StageScreen(tick, now, mealAsk, onMealAsked, onOpen = { screen = it })
+            } else Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { screen = Screen.STAGE }) { Text("‹ 정령", color = TextMid, fontSize = 15.sp) }
+                    Text(sc.title, style = Type.head, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Spacer(Modifier.width(72.dp))
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (sc) {
+                        Screen.RECORD -> ActivityTab(tick)
+                        Screen.HISTORY -> HistoryScreen(tick)
+                        Screen.PLAN -> PlannerTab(tick, now)
+                        Screen.ABOUT -> AboutScreen(tick)
+                        Screen.SLEEP -> SleepTab(tick)
+                        else -> SettingsTab(tick)
+                    }
                 }
             }
         }
+    }
+}
+
+/** 밀어서 연 방향 그대로 들어오고, 돌아갈 때는 반대로 나간다 */
+private fun slideFor(sc: Screen, toStage: Boolean): Pair<EnterTransition, ExitTransition> {
+    val dir = when (sc) { Screen.RECORD -> 0; Screen.HISTORY -> 1; else -> 2 }   // 0 아래에서, 1 위에서, 2 오른쪽에서
+    val sign = if (toStage) -1 else 1
+    return when (dir) {
+        0 -> slideInVertically { sign * it } + fadeIn() to slideOutVertically { -sign * it } + fadeOut()
+        1 -> slideInVertically { -sign * it } + fadeIn() to slideOutVertically { sign * it } + fadeOut()
+        else -> slideInHorizontally { sign * it } + fadeIn() to slideOutHorizontally { -sign * it } + fadeOut()
     }
 }
 
@@ -279,6 +268,9 @@ private fun SettingsTab(tick: Int) {
         PlaceSection(tick)
 
         BgDocsSection(tick)
+
+        var modelMsg by remember { mutableStateOf("") }
+        ModelFilesCard(onChanged = { modelMsg = it }, msg = modelMsg)
 
         DriveSection(tick)
 

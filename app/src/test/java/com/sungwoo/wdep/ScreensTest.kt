@@ -84,7 +84,6 @@ class ScreensTest {
     }
 
     private fun dialogShot(name: String) = shot(name)
-    private fun tab(label: String) = rule.onNode(hasText(label) and hasClickAction()).performClick()
 
     // ───────────── 지어낸 예시 데이터 ─────────────
     private val day: LocalDate = Usage.sheetToday().minusDays(1)
@@ -175,75 +174,115 @@ class ScreensTest {
         s.saveDoc(BgDoc(200, BgDoc.LIFE, "초등학교 시절", "2008~2013",
             "전학을 두 번 했다. 새 반에 들어갈 때마다 먼저 말을 걸기 어려웠다."))
 
+        // 과목과 요일별 공부 시간 (오늘 할 일을 알아서 짠다)
+        s.saveSubjects(listOf(
+            Subject(1, "통계", day.plusDays(9), "장", 8, 2, 1),
+            Subject(2, "집단심리학", day.plusDays(4), "쪽", 120, 40, 15),
+        ))
+        s.saveWeekSlots((1..7).map { WeekSlot(it.toLong(), it, LocalTime.of(19, 0), LocalTime.of(23, 0)) })
+
         s.driveEnabled = true
         s.driveStatus = "예시: 오전 6:31에 어제 기록을 올렸어요"
     }
 
     // ───────────── 화면 ─────────────
 
+    private fun has(text: String) = rule.onAllNodes(hasText(text) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+    private fun press(text: String) = rule.onAllNodes(hasText(text) and hasClickAction()).onFirst().performClick().also { rule.waitForIdle() }
+
+    /** 정령 말을 '알았어'로 넘기다가 targets 중 하나가 나오면 멈춘다 */
+    private fun until(vararg targets: String, max: Int = 20): String? {
+        repeat(max) {
+            targets.firstOrNull(::has)?.let { return it }
+            when {
+                has("이따가") -> press("이따가")
+                has("알았어") -> press("알았어")
+                else -> return null
+            }
+        }
+        return null
+    }
+
+    private fun back() = press("‹ 정령")
+
     @Test
     fun screens() {
         rule.setContent { AppTheme { MainScreen(0, now = { at(19, 0) }) } }
 
-        // 1. 정령 (첫 화면). 3D 파일이 없고 컴퓨터 시험이라 3D 대신 빛 덩어리로 보인다
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("오늘 받은 힘").fetchSemanticsNodes().isNotEmpty() }
-        shot("01-정령")
-        rule.onNodeWithText("생각 따지기").performScrollTo()
-        shot("18-정령-실험")
-        rule.onNodeWithText("이걸로 할게").performScrollTo()
-        shot("20-정령-숙제")
-        rule.onNodeWithText("새 약속").performScrollTo()
-        shot("19-정령-각본")
-        rule.onNodeWithText("정령 모습 파일").performScrollTo()
-        shot("02-정령-아래")
+        // 1. 정령 무대 (첫 화면)
+        rule.waitUntil(10_000) { has("말 걸기") }
+        shot("01-무대")
 
-        // 2. 공부 계획
-        tab("공부"); shot("15-공부-플래너")
+        // 2. 한마디와 그 말에 붙은 대답 버튼
+        if (until("했어") != null) {
+            shot("02-말과-대답")
+            press("했어")
+            if (has("생각보다 괜찮았어")) press("생각보다 괜찮았어")
+            shot("03-실험-결과")
+        }
+        if (until("시작") != null) shot("04-지금-할-일")
 
-        // 3. 수면
-        tab("잠"); shot("03-수면")
+        // 3. 같이 고치기 (SAMI2C3까지)
+        runCatching {
+            when (until("숙제 쓰기", "맞는 것 같아", "새 약속 쓰기", "처음부터")) {
+                "숙제 쓰기" -> {
+                    press("숙제 쓰기")
+                    rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("증거 적기")
+                    press("보내기")
+                }
+                "맞는 것 같아", "새 약속 쓰기" -> {
+                    if (has("맞는 것 같아")) press("맞는 것 같아")
+                    press("새 약속 쓰기")
+                    rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("엄마가 인정해 주면 내 인생도 괜찮다")
+                    press("보내기")
+                }
+            }
+            if (has("그렇게 할게")) {
+                shot("05-같이-고치기")
+                repeat(6) { if (has("그렇게 할게")) press("그렇게 할게") }
+                shot("06-고친-뒤")
+            }
+        }
 
-        // 3. 활동-기분기록지 (어제 기록지로 넘김)
-        tab("기록")
+        // 4. 오늘 할 일 (과목과 요일 시간으로 알아서 짠 것)
+        press("오늘 할 일")
+        rule.waitUntil(10_000) { has("다시 짜 줘") }
+        shot("07-오늘-할-일")
+        runCatching { press("과목·시간"); shot("08-과목-시간"); press("닫기") }
+        back()
+
+        // 5. 위로 밀면 기록
+        rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeUp(startY = bottom * 0.6f, endY = bottom * 0.2f) }
         rule.waitForIdle()
-        rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeRight(startX = left + 40f, endX = right - 40f) }
+        if (!has("‹ 정령")) press("⌃ 기록")
+        shot("09-기록")
+        back()
+
+        // 6. 아래로 밀면 지난 얘기
+        rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeDown(startY = bottom * 0.3f, endY = bottom * 0.7f) }
         rule.waitForIdle()
-        shot("04-기록지-오전")
-        // 날짜마다 기록지 목록이 있으므로 (옆 날짜는 화면 밖) 모두 같은 칸으로 내린다
-        fun scrollSheets(index: Int) {
-            val all = rule.onAllNodes(hasScrollToIndexAction() and hasAnyAncestor(hasScrollToIndexAction()))
-            repeat(all.fetchSemanticsNodes().size) { i -> runCatching { all[i].performScrollToIndex(index) } }
+        if (!has("‹ 정령")) press("⌄ 지난 얘기")
+        shot("10-지난-얘기")
+        back()
+
+        // 7. 왼쪽으로 밀면 나에 대해 (심리검사, 지난 이야기)
+        rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeLeft(startX = right * 0.85f, endX = right * 0.15f) }
+        rule.waitForIdle()
+        if (!has("‹ 정령")) press("‹ 나에 대해")
+        shot("11-나에-대해")
+        runCatching {
+            rule.onNodeWithText("심리검사").performClick()
+            dialogShot("12-심리검사")
+            rule.onNodeWithText("←").performClick()
             rule.waitForIdle()
         }
-        scrollSheets(11)   // 오후 4시 칸부터
-        shot("05-기록지-오후")
-        scrollSheets(17)   // 오후 10시 칸부터
-        shot("06-기록지-밤")
+        back()
 
-        // 4. 설정: 분석 배경 자료와 드라이브
-        tab("설정")
-        rule.onNodeWithText("구글 드라이브로 매일 기록 보내기").performScrollTo()
-        runCatching { rule.onNodeWithText("어제 기록 지금 보내기").performScrollTo() }
-        shot("08-설정-배경자료-드라이브")
-        rule.onNodeWithText("내 심리검사").performScrollTo().performClick()
-        dialogShot("09-내심리검사")
-        // 글 입력 칸의 커서가 깜박여서 화면이 계속 바뀌므로, 시계를 멈추고 찍는다
-        // 심리검사 고치기와 생애사 쓰기 화면은 찍히지 않아도 나머지 캡처는 남긴다
-        runCatching {
-            rule.mainClock.autoAdvance = false
-            rule.onNodeWithText("TCI").performClick()
-            rule.mainClock.advanceTimeBy(800)
-            shot("10-심리검사-고치기", idle = false)
-            rule.onNodeWithText("취소").performClick()
-            rule.mainClock.advanceTimeBy(800)
-            rule.onNodeWithText("←").performClick()
-            rule.mainClock.advanceTimeBy(800)
-            rule.onNodeWithText("내 생애사").performScrollTo().performClick()
-            dialogShot("11-내생애사")
-            rule.onNodeWithText("+ 생애사 넣기").performClick()
-            rule.mainClock.advanceTimeBy(800)
-            shot("12-생애사-새로쓰기", idle = false)
-        }
+        // 8. 설정 (정령 모습 파일은 여기로 옮김)
+        rule.onNodeWithContentDescription("설정").performClick()
+        rule.waitForIdle()
+        runCatching { rule.onNodeWithText("정령 모습 파일").performScrollTo() }
+        shot("13-설정")
     }
 
     @Test
@@ -269,7 +308,7 @@ class ScreensTest {
         val lines = HabitCalc.message(now, "유튜브", 25, HeavyPattern(17, "유튜브", 5, 50, 14),
             Note(9, now.minusMinutes(75), "나만 뒤처진 것 같다. 다들 벌써 끝냈다.", "월영동"), 70, 4000)
         rule.setContent { AppTheme { HabitNudgeScreen(lines, {}, {}, animate = false) } }
-        shot("14-오래쓰기-알림")
+        shot("20-오래쓰기-알림")
     }
 
     @Test
@@ -278,7 +317,7 @@ class ScreensTest {
         val b = PlanBlock(3, d, LocalTime.of(18, 30), LocalTime.of(20, 0), "통계 과제")
         val lines = PlannerCalc.nudge(d.atTime(18, 52), b, "인스타그램", 14, 0, 1)
         rule.setContent { AppTheme { HabitNudgeScreen(lines, {}, {}, animate = false, plan = true) } }
-        shot("16-공부시간-정령")
+        shot("21-공부시간-정령")
     }
 
     @Test
@@ -290,7 +329,7 @@ class ScreensTest {
         rule.onNodeWithText(lines[1].text).performClick()
         rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(800)
-        shot("17-이건-아니야", idle = false)
+        shot("22-이건-아니야", idle = false)
     }
 
     @Test
@@ -303,7 +342,7 @@ class ScreensTest {
                 )
             }
         }
-        dialogShot("07-기록하기")
+        dialogShot("23-기록하기")
     }
 
     @Test
@@ -319,6 +358,6 @@ class ScreensTest {
         }
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("침대에서 유튜브 쇼츠 보는 중")
         rule.onNodeWithText(EVAL_CHOICES.last()).performClick()
-        shot("13-취침점검")
+        shot("24-취침점검")
     }
 }

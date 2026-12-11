@@ -16,7 +16,7 @@ class CbtTest {
         val c = Cbt.challenge("임용 망치면 인생 망함", null)!!
         assertEquals("reframe.catastrophe.exam", c.key)
         assertTrue(c.text.startsWith("'임용 망치면 인생 망함'이래."))
-        assertTrue(c.text.endsWith("다시 써라."))
+        assertTrue(c.text.endsWith("그 말은 지우자."))
         assertEquals(Distortion.ALL_OR_NOTHING, Cbt.find("완벽하게 해야 한다")!!.first)
         assertNull(Cbt.find("오늘 학식 맛있었다"))
         // 원래 여섯 가지는 그대로
@@ -62,7 +62,7 @@ class CbtTest {
 
     @Test fun feelingsAndNights() {
         assertEquals(Feeling.ANXIOUS to true, Cbt.feeling("너무 불안해서 잠이 안 온다"))
-        assertTrue(Cbt.feelingLine(Feeling.ANXIOUS, true, true).text.endsWith("오늘은 일찍 내려놔라."))
+        assertTrue(Cbt.feelingLine(Feeling.ANXIOUS, true, true).text.endsWith("오늘은 일찍 내려놓자."))
         val life = Cbt.lifeLine(listOf(true, true, true, false, false), listOf(true, true, true, false, false))
         assertNotNull(life)
         assertNull(Cbt.lifeLine(listOf(true, true, true), listOf(false, false, true)))

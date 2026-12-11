@@ -37,7 +37,7 @@ fun BgDocsSection(tick: Int) {
             "휴대폰 안에 저장하고, 아래 '구글 드라이브로 매일 기록 보내기'를 켠 경우에만 드라이브로 올려요.",
         fontSize = 13.sp, color = TextMid
     )
-    listOf(BgDoc.TEST to "내 심리검사", BgDoc.LIFE to "내 생애사").forEach { (kind, label) ->
+    listOf(BgDoc.TEST to "내 심리검사", BgDoc.LIFE to "지난 이야기").forEach { (kind, label) ->
         Row(
             Modifier.fillMaxWidth().clickable { open = kind }.padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -50,12 +50,12 @@ fun BgDocsSection(tick: Int) {
 }
 
 @Composable
-private fun DocsScreen(kind: String, store: Store, onClose: () -> Unit) {
+internal fun DocsScreen(kind: String, store: Store, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var ver by remember { mutableIntStateOf(0) }
     val docs = remember(ver) { store.docs().filter { it.kind == kind }.sortedByDescending { it.date.ifBlank { it.id.toString() } } }
     var editing by remember { mutableStateOf<BgDoc?>(null) }
-    val title = if (kind == BgDoc.TEST) "내 심리검사" else "내 생애사"
+    val title = if (kind == BgDoc.TEST) "내 심리검사" else "지난 이야기"
     val folder = "${DriveSync.FOLDER}/${BgDoc.folderOf(kind)}"
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -74,7 +74,7 @@ private fun DocsScreen(kind: String, store: Store, onClose: () -> Unit) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("민감한 정보예요", fontWeight = FontWeight.SemiBold)
                             Text(
-                                (if (kind == BgDoc.TEST) "검사 점수와 유형은" else "생애사는") +
+                                (if (kind == BgDoc.TEST) "검사 점수와 유형은" else "지난 이야기는") +
                                     " 마음 건강과 개인사에 관한 아주 민감한 정보예요. 휴대폰 안에 저장하고, 드라이브 보내기를 켠 경우에만 내 구글 드라이브 '$folder' 폴더로 올려요.",
                                 fontSize = 13.sp
                             )
@@ -106,7 +106,7 @@ private fun DocsScreen(kind: String, store: Store, onClose: () -> Unit) {
                 Button(
                     onClick = { editing = BgDoc(System.currentTimeMillis(), kind, "", "", "") },
                     modifier = Modifier.fillMaxWidth().padding(20.dp).height(52.dp)
-                ) { Text(if (kind == BgDoc.TEST) "+ 검사 결과 넣기" else "+ 생애사 넣기") }
+                ) { Text(if (kind == BgDoc.TEST) "+ 검사 결과 넣기" else "+ 지난 이야기 넣기") }
             }
         }
     }
@@ -151,7 +151,7 @@ private fun DocEditor(start: BgDoc, isNew: Boolean, onDismiss: () -> Unit, onSav
 
     AlertDialog(
         onDismissRequest = { cancel() },
-        title = { Text(if (isTest) "심리검사 결과" else "생애사", fontSize = 18.sp) },
+        title = { Text(if (isTest) "심리검사 결과" else "지난 이야기", fontSize = 18.sp) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (isTest) {

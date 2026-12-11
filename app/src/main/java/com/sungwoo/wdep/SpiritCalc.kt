@@ -130,26 +130,26 @@ object SpiritCalc {
         }
         find("나만", "남들은", "다들 벌써", "뒤처")?.let { w ->
             val q = clause(text, w)
-            return say("compare", if (ev != null) "${HabitCalc.quoteRae(q)}. 또 남 얘기냐? $ev 남 말고 어제 너랑 비교해라."
+            return say("compare", if (ev != null) "${HabitCalc.quoteRae(q)}. 또 남 얘기냐? $ev 남 말고 어제 너랑 비교하자."
                 else "${HabitCalc.quoteRae(q)}. 또 남 얘기냐? 남 말고 어제 너랑 비교하라니까.", q)
         }
         find("볼 것 같", "싫어할 것 같", "한심하게 볼", "답답하게 볼", "욕할 것 같", "실망할 것 같", "다들 나를", "날 싫어")?.let { w ->
             val q = clause(text, w)
-            return say("mind", "${HabitCalc.quoteRae(q)}. 누가 그렇게 말했냐? 아무도 안 했거든. 혼자 정해 놓고 혼자 속상해하는 거 다 안다. 확인 안 된 건 버려라.", q)
+            return say("mind", "${HabitCalc.quoteRae(q)}. 누가 그렇게 말했냐? 아무도 안 했거든. 혼자 정해 놓고 혼자 속상해하는 거 다 알거든. 확인 안 된 건 버리자.", q)
         }
         find("어차피", "늦었", "안 될 거", "못 할 거", "망할 거", "망할 것", "떨어질 거")?.let { w ->
             val q = clause(text, w)
-            return say("future", if (ev != null) "${HabitCalc.quoteRae(q)}. 해 보지도 않고 결과부터 정했냐? $ev 지금 하나만 해라."
-                else "${HabitCalc.quoteRae(q)}. 해 보지도 않고 결과부터 정했냐? 그냥 지금 하나만 해 봐라.", q)
+            return say("future", if (ev != null) "${HabitCalc.quoteRae(q)}. 해 보지도 않고 결과부터 정했냐? $ev 지금 하나만 해 봐."
+                else "${HabitCalc.quoteRae(q)}. 해 보지도 않고 결과부터 정했냐? 그냥 지금 하나만 해 봐.", q)
         }
         find("한심", "쓰레기", "바보", "루저", "실패자", "멍청", "못난")?.let { w ->
             val q = clause(text, w)
-            return say("label", if (ev != null) "${HabitCalc.quoteRae(q)}. 남이 너한테 그러면 나 가만 안 있거든? 네가 너한테 그러는 것도 똑같다. $ev"
-                else "${HabitCalc.quoteRae(q)}. 남이 너한테 그러면 나 가만 안 있거든? 네가 너한테 그러는 것도 똑같다.", q)
+            return say("label", if (ev != null) "${HabitCalc.quoteRae(q)}. 남이 너한테 그러면 나 가만 안 있거든? 네가 너한테 그러는 것도 똑같은 거야. $ev"
+                else "${HabitCalc.quoteRae(q)}. 남이 너한테 그러면 나 가만 안 있거든? 네가 너한테 그러는 것도 똑같은 거야.", q)
         }
         find("해야 하는데", "해야 했는데", "했어야", "하면 안 되는데")?.let { w ->
             val q = clause(text, w)
-            return say("should", "또 ${HabitCalc.quoteRae(q)}. 그 말 백 번 해 봤자 안 움직이잖아. 지금 딱 하나만 해라.", q)
+            return say("should", "또 ${HabitCalc.quoteRae(q)}. 그 말 백 번 해 봤자 안 움직이잖아. 지금 딱 하나만 하자.", q)
         }
         return null
     }
@@ -163,8 +163,8 @@ object SpiritCalc {
               meal: Say? = null, extra: Say? = null, sit: SituationCtx? = null): List<Say> {
         val out = mutableListOf<Say>()
         out += when (now.hour) {
-            in 5..10 -> Say("day.open.morning", "일어났네? 오늘 뭐 하는지 내가 다 본다. 각오해라.")
-            in 11..16 -> Say("day.open.day", "왔냐? 오늘 뭐 했는지 내가 다 보고 있었거든.")
+            in 5..10 -> Say("day.open.morning", "일어났네? 오늘 뭐 하는지 내가 다 볼 거거든. 각오해.")
+            in 11..16 -> Say("day.open.day", "왔냐? 오늘 뭐 했는지 나 다 보고 있었거든?")
             in 17..21 -> Say("day.open.evening", "왔네. 오늘 하루 어땠는지 내가 말해 줄게.")
             else -> Say("day.open.night", "아직도 안 자냐? 그럼 오늘 얘기나 좀 하자.")
         }
@@ -182,7 +182,7 @@ object SpiritCalc {
             val whenText = if (m < 600) "${HabitCalc.ago(m)} 전에 " else "오늘 "
             val where = Situation.of(last, sit)
             out += Say("day.note" + (if (m < 600) ".ago" else "") + (if (where.isNotEmpty()) ".place" else ""),
-                "$whenText$where${HabitCalc.quoteRago(q)} 적었더라? 내가 그거 못 본 줄 알았지?", vars)
+                "$whenText$where${HabitCalc.quoteRago(q)} 적었더라? 내가 못 본 줄 알았지?", vars)
         }
         // 오늘 적은 글 중 생각이 한쪽으로 치우친 말이 있으면 바로잡는다
         val ev = evidence(today, "오늘") ?: evidence(yesterday, "어제")
@@ -195,9 +195,9 @@ object SpiritCalc {
         if (extra != null) {
             // 이미 한 줄 더 했으면 사람 얘기는 건너뛴다
         } else if (notes.any(::withPeople)) {
-            out += Say("day.people", "오늘 사람이랑 얘기도 했더라? 그런 날은 확실히 덜 처지잖아. 내일도 한 명은 만나라.")
+            out += Say("day.people", "오늘 사람이랑 얘기도 했더라? 그런 날은 확실히 덜 처지잖아. 내일도 한 명은 만나자.")
         } else if (peopleDaysRecent == 0 && now.hour in 10..21) {
-            out += Say("day.people.none", "요즘 누구랑 얘기한 날이 하나도 없던데? 오늘은 한 명한테 연락이라도 해라. 짧게라도 된다.")
+            out += Say("day.people.none", "요즘 누구랑 얘기한 날이 하나도 없던데? 오늘은 한 명한테 연락이라도 해 봐. 한 줄이면 돼.")
         }
 
         val g = gains(today)
@@ -208,11 +208,11 @@ object SpiritCalc {
             has(Feed.MEAL) != null -> Say("day.good.study",
                 "오늘 공부 ${HabitCalc.minText(today.studyMin)} 한 건 인정. 내일도 그 정도는 하자.", mapOf("study" to HabitCalc.minText(today.studyMin)))
             has(Feed.NOTICE) != null -> Say("day.good.notice", "폰 하다가 멈춘 거, 그거 쉬운 거 아니거든? 그건 잘했다.")
-            yesterday?.sleptOnPlan == true -> Say("day.good.slept", "어젯밤 약속한 시간에 누운 건 잘했다. 오늘도 그렇게 해라.")
+            yesterday?.sleptOnPlan == true -> Say("day.good.slept", "어젯밤 약속한 시간에 누운 건 잘했다. 오늘도 그렇게 하자.")
             has(Feed.PLAY) != null -> Say("day.good.walk",
                 "오늘 ${"%,d".format(today.steps)}걸음 걸었더라? 방에만 있는 것보다 훨씬 낫잖아.", mapOf("steps" to "%,d".format(today.steps)))
             has(Feed.PET) != null -> Say("day.good.note", "오늘 마음 적어 둔 건 잘했다. 적어 놔야 내가 뭐라도 말해 주지.")
-            else -> Say("day.good.none", "오늘은 아직 한 게 별로 없네? 지금부터 하나만 해라. 그래야 내가 할 말이 생기지.")
+            else -> Say("day.good.none", "오늘은 아직 한 게 별로 없네? 지금부터 하나만 하자. 그래야 내가 칭찬할 거리가 생기지.")
         }
         return out
     }

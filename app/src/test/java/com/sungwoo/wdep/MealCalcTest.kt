@@ -16,7 +16,7 @@ class MealCalcTest {
         assertTrue(MealCalc.isMeal(ate))
         assertNull(MealCalc.due(listOf(ate), day.atTime(13, 10)))
         assertNull(MealCalc.due(emptyList(), day.atTime(15, 0)))        // 끼니 시간 밖
-        assertEquals("점심 먹었냐? 먹었으면 찍어서 보내라. 안 먹었으면 지금 먹고.", MealCalc.line(MealKind.LUNCH, false).text)
+        assertEquals("점심 먹었냐? 먹었으면 찍어서 보내 줘. 안 먹었으면 지금 먹고.", MealCalc.line(MealKind.LUNCH, false).text)
     }
 
     @Test fun nextAskTimes() {

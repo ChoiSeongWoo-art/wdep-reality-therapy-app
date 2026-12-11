@@ -110,10 +110,10 @@ object HabitCalc {
 
     /** 지금 대신 할 일 하나 (시간대와 오늘 한 일을 보고 정령이 정해 준다) */
     fun instead(now: LocalDateTime, studyMinToday: Int, stepsToday: Int): Say = when {
-        now.hour >= 23 || now.hour < 5 -> Say("habit.do.sleep", "폰 충전기에 꽂아 놓고 그냥 누워라. 내일 아침에 봐도 안 늦거든?")
-        now.hour in 9..22 && studyMinToday < 240 -> Say("habit.do.study", "공부 앱 켜고 25분만 해라. 다 하고 나서 보면 아무도 뭐라 안 한다.")
-        stepsToday < 3000 -> Say("habit.do.walk", "밖에 나가서 5분만 걷고 와라. 하루 종일 앉아만 있었잖아.")
-        else -> Say("habit.do.water", "물 한 잔 마시고 기지개나 한 번 켜라. 그거면 된다.")
+        now.hour >= 23 || now.hour < 5 -> Say("habit.do.sleep", "폰 충전기에 꽂아 놓고 그냥 눕자. 내일 아침에 봐도 안 늦거든?")
+        now.hour in 9..22 && studyMinToday < 240 -> Say("habit.do.study", "공부 앱 켜고 25분만 하자. 다 하고 나서 보면 아무도 뭐라 안 하잖아.")
+        stepsToday < 3000 -> Say("habit.do.walk", "밖에 나가서 5분만 걷고 와. 하루 종일 앉아만 있었잖아.")
+        else -> Say("habit.do.water", "물 한 잔 마시고 기지개나 한 번 켜. 그거면 된다.")
     }
 
     /**
@@ -122,7 +122,7 @@ object HabitCalc {
      */
     fun message(now: LocalDateTime, app: String, minutesNow: Int, p: HeavyPattern?, note: Note?,
                 studyMinToday: Int = 0, stepsToday: Int = 0, sit: SituationCtx? = null): List<Say> {
-        val out = mutableListOf(Say("habit.open", "야, $app ${minutesNow}분째거든? 이제 내려놔라.",
+        val out = mutableListOf(Say("habit.open", "야, $app ${minutesNow}분째거든? 이제 내려놓자.",
             mapOf("app" to app, "min" to "$minutesNow")))
         if (note != null) {
             val m = Duration.between(note.time, now).toMinutes()
@@ -136,7 +136,7 @@ object HabitCalc {
                 ?: Say("habit.note.plain", "그 기분 ${eulReul(app)} 본다고 안 풀리는 거 너도 알잖아.", mapOf("app" to app))
         }
         if (p != null) {
-            out += Say("habit.pattern", "지난 ${p.outOf}일 중에 ${p.days}일이나 이 시간에 ${eulReul(p.app)} 붙잡고 있었더라? 오늘은 여기서 끊어라.",
+            out += Say("habit.pattern", "지난 ${p.outOf}일 중에 ${p.days}일이나 이 시간에 ${eulReul(p.app)} 붙잡고 있었더라? 오늘은 여기서 끊자.",
                 mapOf("outOf" to "${p.outOf}", "days" to "${p.days}", "app" to p.app))
         }
         out += instead(now, studyMinToday, stepsToday)
