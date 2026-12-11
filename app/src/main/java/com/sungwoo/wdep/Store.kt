@@ -119,6 +119,27 @@ class Store(ctx: Context) {
         p.edit().putString("planBlocks", a.toString()).apply()
     }
 
+    // ---------- 밥 사진: 끼니때 정령이 사진 보내라고 한다 ----------
+    var mealAsk: Boolean
+        get() = p.getBoolean("mealAsk", true)
+        set(v) = p.edit().putBoolean("mealAsk", v).apply()
+
+    // ---------- 인지행동치료: 행동 실험과 각본 다시 쓰기 ----------
+    fun experiments(): List<Experiment> = Experiment.listFrom(p.getString("experiments", "[]"))
+
+    fun saveExperiment(e: Experiment) {
+        val l = (experiments().filter { it.id != e.id } + e).sortedBy { it.id }.takeLast(120)
+        p.edit().putString("experiments", Experiment.listToJson(l)).apply()
+    }
+
+    fun deleteExperiment(id: Long) {
+        p.edit().putString("experiments", Experiment.listToJson(experiments().filter { it.id != id })).apply()
+    }
+
+    var script: Script
+        get() = Script.from(p.getString("script", "{}"))
+        set(v) = p.edit().putString("script", v.toJson().toString()).apply()
+
     // ---------- 정령 말투: 오빠가 '이건 아니야'를 누르고 고쳐 쓴 말 ----------
     fun voiceFixes(): List<VoiceFix> {
         val a = runCatching { JSONArray(p.getString("voiceFixes", "[]")!!) }.getOrDefault(JSONArray())

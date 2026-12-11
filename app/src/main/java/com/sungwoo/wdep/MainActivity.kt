@@ -56,16 +56,29 @@ private val MD = DateTimeFormatter.ofPattern("M/d")
 
 class MainActivity : ComponentActivity() {
     private val resumeTick = mutableIntStateOf(0)
+    private val mealAsk = androidx.compose.runtime.mutableStateOf<MealKind?>(null)
+
+    private fun readMeal(i: Intent?) {
+        i?.getStringExtra(Meals.EXTRA)?.let { n -> mealAsk.value = runCatching { MealKind.valueOf(n) }.getOrNull() }
+        i?.removeExtra(Meals.EXTRA)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readMeal(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Bedtime.ensureChannel(this)
         Bedtime.scheduleNext(this)
+        Meals.scheduleNext(this)
+        readMeal(intent)
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) { resumeTick.intValue++ }
                 .launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        setContent { AppTheme { MainScreen(resumeTick.intValue) } }
+        setContent { AppTheme { MainScreen(resumeTick.intValue, mealAsk = mealAsk.value, onMealAsked = { mealAsk.value = null }) } }
     }
 
     override fun onResume() {
@@ -75,15 +88,19 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-internal fun MainScreen(tick: Int, now: () -> java.time.LocalDateTime = { java.time.LocalDateTime.now() }) {
+internal fun MainScreen(
+    tick: Int, now: () -> java.time.LocalDateTime = { java.time.LocalDateTime.now() },
+    mealAsk: MealKind? = null, onMealAsked: () -> Unit = {},
+) {
     // 0 기록, 1 공부, 2 정령(가운데, 처음 화면), 3 잠, 4 설정
     var tab by rememberSaveable { mutableIntStateOf(2) }
+    LaunchedEffect(mealAsk) { if (mealAsk != null) tab = 2 }
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 0 -> ActivityTab(tick)
                 1 -> PlannerTab(tick, now)
-                2 -> SpiritTab(tick, now, onGoStudy = { tab = 1 })
+                2 -> SpiritTab(tick, now, onGoStudy = { tab = 1 }, mealAsk = mealAsk, onMealAsked = onMealAsked)
                 3 -> SleepTab(tick)
                 else -> SettingsTab(tick)
             }
@@ -257,6 +274,7 @@ private fun SettingsTab(tick: Int) {
         Text("기상 시각까지는 설정을 바꿀 수 없지만, 휴대폰 설정에서 접근성을 끄거나 앱을 지우는 건 막지 않아요.", fontSize = 12.sp, color = TextMid)
 
         HabitSection(tick)
+        MealSection(tick)
 
         PlaceSection(tick)
 

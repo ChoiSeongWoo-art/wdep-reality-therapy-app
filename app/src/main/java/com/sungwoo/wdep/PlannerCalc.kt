@@ -58,6 +58,11 @@ object PlannerCalc {
         return PlanResult(b, m, state)
     }
 
+    /** "통계" → "통계 공부", "통계 과제"처럼 이미 할 일이 붙어 있으면 그대로 */
+    fun studyWord(subject: String): String =
+        if (listOf("공부", "과제", "보고서", "복습", "예습", "숙제", "단어", "문제", "강의", "발표", "시험").any { subject.trim().endsWith(it) }) subject.trim()
+        else "${subject.trim()} 공부"
+
     /** 지금 공부하기로 한 계획 */
     fun current(blocks: List<PlanBlock>, now: LocalDateTime): PlanBlock? =
         blocks.firstOrNull { !now.isBefore(it.from) && now.isBefore(it.to) }
@@ -69,16 +74,16 @@ object PlannerCalc {
         val subject = b.subject.ifBlank { "공부" }
         val v = mapOf("subject" to subject, "span" to span, "app" to app, "min" to "$minutesNow")
         val out = mutableListOf(
-            Say("plan.open", "오빠, 지금 $subject 시간이거든?", v),
-            Say("plan.written", "$span ${HabitCalc.eulReul(subject)} 한다고 적어 놓은 거 오빠잖아. 근데 지금 $app ${minutesNow}분째야.", v),
+            Say("plan.open", "야, ${studyWord(subject)} 한다며.", v),
+            Say("plan.written", "$span ${studyWord(subject)} 한다고 적은 거 너잖아. 근데 $app ${minutesNow}분째거든?", v),
         )
         out += when {
-            studiedSoFar >= 10 -> Say("plan.started", "이번 시간에 벌써 ${HabitCalc.minText(studiedSoFar)} 해 놓고 여기서 놓으면 아깝잖아.",
+            studiedSoFar >= 10 -> Say("plan.started", "이번 시간에 벌써 ${HabitCalc.minText(studiedSoFar)} 해 놓고 여기서 놓을 거냐? 아깝잖아.",
                 v + ("studied" to HabitCalc.minText(studiedSoFar)))
-            doneBlocksToday > 0 -> Say("plan.kept", "오늘 계획 ${doneBlocksToday}개 지켜 놓고 이건 안 지킬 거야?", v + ("done" to "$doneBlocksToday"))
-            else -> Say("plan.notyet", "아직 시작도 안 했더라? 지금 하면 그래도 ${HabitCalc.minText(left)} 남았어.", v + ("left" to HabitCalc.minText(left)))
+            doneBlocksToday > 0 -> Say("plan.kept", "오늘 계획 ${doneBlocksToday}개 지켜 놓고 이건 안 지킬 거냐?", v + ("done" to "$doneBlocksToday"))
+            else -> Say("plan.notyet", "아직 시작도 안 했더라? 지금 하면 그래도 ${HabitCalc.minText(left)} 남았거든?", v + ("left" to HabitCalc.minText(left)))
         }
-        out += Say("plan.go", "폰 엎어 놓고 바로 ${HabitCalc.eulReul(subject)} 펴. 공부 시작은 내가 눌러 줄게.", v)
+        out += Say("plan.go", "폰 엎어 놓고 책 펴라. 공부 시작은 내가 눌러 줄게.", v)
         return out
     }
 }

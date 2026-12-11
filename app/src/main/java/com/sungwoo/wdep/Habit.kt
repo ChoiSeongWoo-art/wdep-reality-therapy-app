@@ -110,10 +110,10 @@ object HabitCalc {
 
     /** 지금 대신 할 일 하나 (시간대와 오늘 한 일을 보고 정령이 정해 준다) */
     fun instead(now: LocalDateTime, studyMinToday: Int, stepsToday: Int): Say = when {
-        now.hour >= 23 || now.hour < 5 -> Say("habit.do.sleep", "폰 충전기에 꽂아 놓고 그냥 누워. 내일 아침에 봐도 안 늦거든?")
-        now.hour in 9..22 && studyMinToday < 240 -> Say("habit.do.study", "공부 앱 켜고 25분만 해. 다 하고 나서 보면 아무도 뭐라 안 해.")
-        stepsToday < 3000 -> Say("habit.do.walk", "밖에 나가서 5분만 걷고 와. 하루 종일 앉아만 있었잖아.")
-        else -> Say("habit.do.water", "물 한 잔 마시고 기지개나 한 번 켜. 그거면 돼.")
+        now.hour >= 23 || now.hour < 5 -> Say("habit.do.sleep", "폰 충전기에 꽂아 놓고 그냥 누워라. 내일 아침에 봐도 안 늦거든?")
+        now.hour in 9..22 && studyMinToday < 240 -> Say("habit.do.study", "공부 앱 켜고 25분만 해라. 다 하고 나서 보면 아무도 뭐라 안 한다.")
+        stepsToday < 3000 -> Say("habit.do.walk", "밖에 나가서 5분만 걷고 와라. 하루 종일 앉아만 있었잖아.")
+        else -> Say("habit.do.water", "물 한 잔 마시고 기지개나 한 번 켜라. 그거면 된다.")
     }
 
     /**
@@ -122,7 +122,7 @@ object HabitCalc {
      */
     fun message(now: LocalDateTime, app: String, minutesNow: Int, p: HeavyPattern?, note: Note?,
                 studyMinToday: Int = 0, stepsToday: Int = 0): List<Say> {
-        val out = mutableListOf(Say("habit.open", "오빠, $app ${minutesNow}분째 보고 있는 거 알지? 이제 내려놔.",
+        val out = mutableListOf(Say("habit.open", "야, $app ${minutesNow}분째거든? 이제 내려놔라.",
             mapOf("app" to app, "min" to "$minutesNow")))
         if (note != null) {
             val m = Duration.between(note.time, now).toMinutes()
@@ -130,18 +130,18 @@ object HabitCalc {
             val where = if (note.place.isNotBlank()) "${note.place}에서 " else ""
             val vars = buildMap { put("q", q); put("ago", ago(m)); put("app", app); if (note.place.isNotBlank()) put("place", note.place) }
             out += Say("habit.note" + if (note.place.isNotBlank()) ".place" else "",
-                "${ago(m)} 전에 $where${quoteRago(q)} 적어 놓고 지금 이거 보고 있는 거잖아.", vars)
+                "${ago(m)} 전에 $where${quoteRago(q)} 적어 놓고 지금 이거 보고 있잖아.", vars)
             val ev = if (studyMinToday >= 10) "오늘 공부도 ${minText(studyMinToday)} 했거든?" else null
-            out += SpiritCalc.reframe(note.text, ev)
-                ?: Say("habit.note.plain", "그 기분 ${eulReul(app)} 본다고 안 풀리는 거 오빠도 알잖아.", mapOf("app" to app))
+            out += Cbt.challenge(note.text, ev)
+                ?: Say("habit.note.plain", "그 기분 ${eulReul(app)} 본다고 안 풀리는 거 너도 알잖아.", mapOf("app" to app))
         }
         if (p != null) {
-            out += Say("habit.pattern", "지난 ${p.outOf}일 중에 ${p.days}일이나 이 시간에 ${eulReul(p.app)} 붙잡고 있었더라? 오늘은 여기서 끊어.",
+            out += Say("habit.pattern", "지난 ${p.outOf}일 중에 ${p.days}일이나 이 시간에 ${eulReul(p.app)} 붙잡고 있었더라? 오늘은 여기서 끊어라.",
                 mapOf("outOf" to "${p.outOf}", "days" to "${p.days}", "app" to p.app))
         }
         out += instead(now, studyMinToday, stepsToday)
         if (studyMinToday >= 10 && note == null) out += Say("habit.keep",
-            "오늘 공부 ${minText(studyMinToday)} 해 놓고 이걸로 날릴 거야? 아깝잖아.", mapOf("study" to minText(studyMinToday)))
+            "오늘 공부 ${minText(studyMinToday)} 해 놓고 이걸로 날릴 거냐? 아깝잖아.", mapOf("study" to minText(studyMinToday)))
         return out
     }
 }
@@ -183,7 +183,7 @@ object HabitWatch {
         val days = (1L..14L).mapNotNull { s.usage(today.minusDays(it)) }
         val match = HabitCalc.match(HabitCalc.patterns(days), UsageCalc.slotOf(now), label)
         if (!HabitCalc.shouldNudge(min, match)) return
-        val note = s.notes().lastOrNull { !it.time.isAfter(now) && Duration.between(it.time, now).toMinutes() <= 120 }
+        val note = s.notes().lastOrNull { !MealCalc.isMeal(it) && !it.time.isAfter(now) && Duration.between(it.time, now).toMinutes() <= 120 }
         s.lastNudgeAt = nowMs
         val study = s.studySessions().sumOf { seg ->
             val a = maxOf(seg.start, today.atTime(UsageCalc.SHEET_START_HOUR, 0))

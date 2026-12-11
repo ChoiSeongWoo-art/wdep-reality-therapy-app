@@ -41,20 +41,26 @@ class PlannerCalcTest {
     fun nudgeNamesSubjectAndTime() {
         val lines = PlannerCalc.nudge(t(18, 52), stats, "인스타그램", 14, 0, 1).map { it.text }
         assertEquals(listOf(
-            "오빠, 지금 통계 과제 시간이거든?",
-            "오후 6:30부터 오후 8:00까지 통계 과제를 한다고 적어 놓은 거 오빠잖아. 근데 지금 인스타그램 14분째야.",
-            "오늘 계획 1개 지켜 놓고 이건 안 지킬 거야?",
-            "폰 엎어 놓고 바로 통계 과제를 펴. 공부 시작은 내가 눌러 줄게.",
+            "야, 통계 과제 한다며.",
+            "오후 6:30부터 오후 8:00까지 통계 과제 한다고 적은 거 너잖아. 근데 인스타그램 14분째거든?",
+            "오늘 계획 1개 지켜 놓고 이건 안 지킬 거냐?",
+            "폰 엎어 놓고 책 펴라. 공부 시작은 내가 눌러 줄게.",
         ), lines)
         val started = PlannerCalc.nudge(t(19, 10), stats, "유튜브", 12, 25, 0)
-        assertEquals("이번 시간에 벌써 25분 해 놓고 여기서 놓으면 아깝잖아.", started[2].text)
+        assertEquals("이번 시간에 벌써 25분 해 놓고 여기서 놓을 거냐? 아깝잖아.", started[2].text)
         val none = PlannerCalc.nudge(t(19, 10), stats, "유튜브", 12, 0, 0)
-        assertEquals("아직 시작도 안 했더라? 지금 하면 그래도 50분 남았어.", none[2].text)
+        assertEquals("아직 시작도 안 했더라? 지금 하면 그래도 50분 남았거든?", none[2].text)
     }
 
     @Test
     fun keptPlansFeedTheSpirit() {
         val g = SpiritCalc.gains(SpiritDay(d, 0, false, 0, emptyList(), 0, 0, planDone = 4))
         assertEquals(9, g.single { it.feed == Feed.PLAN }.points)
+    }
+
+    @Test fun studyWordNamesTheActivity() {
+        assertEquals("통계 공부", PlannerCalc.studyWord("통계"))
+        assertEquals("통계 과제", PlannerCalc.studyWord("통계 과제"))
+        assertEquals("영어 단어", PlannerCalc.studyWord("영어 단어"))
     }
 }

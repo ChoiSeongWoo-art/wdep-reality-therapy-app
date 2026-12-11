@@ -167,6 +167,11 @@ object DriveSync {
             // 오빠가 고쳐 준 정령 말투. 아침에 하루 얘기를 쓸 때 이 말투를 따르게 한다
             val fixes = store.voiceFixes()
             if (fixes.isNotEmpty()) putFile(token, folder, "정령 말투 고친 것.txt", Voice.examplesText(fixes))
+            // 생각 기록: 자동적 사고, 인지 왜곡, 핵심 믿음, 행동 실험, 각본. 아침 얘기가 이걸 바탕으로 이어 간다
+            runCatching {
+                val r = SpiritData.cbtRead(store, LocalDateTime.now())
+                putFile(token, folder, "생각 기록.txt", Cbt.reportText(r, store.experiments(), store.script))
+            }
         }
         store.driveStatus = "${UsageCalc.clock(LocalDateTime.now())}에 ${yesterday} 기록까지 올렸어요."
     }

@@ -62,12 +62,25 @@ object SpiritData {
         val (noticed, changed) = s.workThrough(date)
         val all = s.studyAll(now)
         val planDone = s.planBlocks(date).count { PlannerCalc.result(it, all, now).state == PlanResult.State.DONE }
-        return SpiritDay(date, study, slept, s.move(date)?.steps?.sum() ?: 0, s.notes(date), noticed, changed, planDone)
+        val tried = s.experiments().count { it.date == date && it.done == true }
+        val decided = s.script.decidedAt.take(10) == date.toString()
+        return SpiritDay(date, study, slept, s.move(date)?.steps?.sum() ?: 0, s.notes(date), noticed, changed, planDone, tried, decided)
+    }
+
+    /** 지난 2주 글로 인지행동치료 읽기 (장부는 건드리지 않음) */
+    fun cbtRead(s: Store, now: LocalDateTime): CbtRead {
+        val today = UsageCalc.sheetDate(now)
+        val days = (0L..13L).map { day(s, today.minusDays(it), now).let { d -> d.copy(notes = d.written) } }
+        return Cbt.read(days, s.docs().map { it.title + ". " + it.text }, s.experiments(), s.script)
     }
 
     class Snapshot(
         val today: SpiritDay, val yesterday: SpiritDay, val total: Int, val gained: Int,
         val peopleDaysRecent: Int,
+        val days: List<SpiritDay> = emptyList(),
+        val cbt: CbtRead? = null,
+        val life: Say? = null,
+        val lateLastNight: Boolean = false,
     )
 
     /** 최근 14일을 다시 계산해 장부에 더하고 (줄지는 않음), 전체 힘을 돌려준다 */
@@ -79,7 +92,14 @@ object SpiritData {
         val gained = if (s.spiritSeen < 0) 0 else (total - s.spiritSeen).coerceAtLeast(0)
         s.spiritSeen = total
         val people = days.drop(1).take(4).count { d -> d.notes.any(SpiritCalc::withPeople) }
-        return Snapshot(days[0], days[1], total, gained, people)
+        val script = s.script
+        val exps = s.experiments()
+        val written = days.map { it.copy(notes = it.written) }
+        val cbt = Cbt.read(written, s.docs().map { it.title + ". " + it.text }, exps, script)
+        // 전날 밤(목표 취침 시각 뒤) 폰을 30분 넘게 썼는지
+        val late = days.map { d -> (s.usage(d.date.minusDays(1))?.bedAfter ?: 0) >= 30 }
+        val life = Cbt.lifeLine(written.map { Cbt.thoughts(it.notes).isNotEmpty() }, late)
+        return Snapshot(days[0], days[1], total, gained, people, days, cbt, life, late[0])
     }
 }
 
@@ -125,7 +145,10 @@ private val Sub = TextMid
 private val STAGE_SCALE = listOf(0.80f, 0.86f, 0.93f, 0.97f, 1f)
 
 @Composable
-fun SpiritTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }, onGoStudy: () -> Unit = {}) {
+fun SpiritTab(
+    tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }, onGoStudy: () -> Unit = {},
+    mealAsk: MealKind? = null, onMealAsked: () -> Unit = {},
+) {
     val ctx = LocalContext.current
     val store = remember { Store(ctx) }
     var snap by remember { mutableStateOf<SpiritData.Snapshot?>(null) }
@@ -138,14 +161,32 @@ fun SpiritTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }, onG
     var fixing by remember { mutableStateOf(false) }
     var showFixes by remember { mutableStateOf(false) }
 
-    LaunchedEffect(tick) {
+    var dataVer by remember { mutableIntStateOf(0) }
+    var mealGot by remember { mutableStateOf<MealKind?>(null) }
+    val shoot = rememberMealCamera { k -> mealGot = k; dataVer++ }
+    LaunchedEffect(mealAsk) { if (mealAsk != null) { onMealAsked(); shoot(mealAsk) } }
+
+    LaunchedEffect(tick, dataVer) {
         snap = withContext(Dispatchers.IO) { SpiritData.snapshot(store, now()) }
         if ((snap?.gained ?: 0) > 0) cheer++
     }
     val s = snap ?: return
     val stage = SpiritCalc.stageIndex(s.total)
     val fixes = remember(fixVer) { store.voiceFixes() }
-    val lines = remember(s, fixVer) { Voice.apply(SpiritCalc.lines(now(), s.today, s.yesterday, s.peopleDaysRecent), fixes) }
+    val t0 = now()
+    val mealDue = MealCalc.due(s.today.notes, t0)
+    val todayThoughts = remember(s) { Cbt.thoughts(s.today.written) }
+    val recent = todayThoughts.maxByOrNull { it.time } ?: Cbt.thoughts(s.yesterday.written).maxByOrNull { it.time }
+    val lines = remember(s, fixVer, mealGot) {
+        val feel = s.today.written.lastOrNull()?.let { Cbt.feeling(it.text) }?.let { (f, strong) -> Cbt.feelingLine(f, strong, s.lateLastNight) }
+        val extra = s.cbt?.let { Cbt.extraLine(it, store.script, todayThoughts, store.experiments(), feel, s.life, s.today.date) }
+        val meal = when {
+            mealGot != null -> MealCalc.thanks(mealGot!!)
+            mealDue != null -> MealCalc.line(mealDue, again = t0.toLocalTime().isAfter(mealDue.ask.plusMinutes(MealCalc.AGAIN_MIN)))
+            else -> null
+        }
+        Voice.apply(SpiritCalc.lines(t0, s.today, s.yesterday, s.peopleDaysRecent, meal, extra), fixes)
+    }
     val kind = remember(stage, filesVer) { SpiritModels.forStage(ctx, stage) }
 
     val t = now()
@@ -203,17 +244,21 @@ fun SpiritTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }, onG
         }
         if (showFixes && fixes.isNotEmpty()) VoiceFixesList(fixes, onDelete = { store.deleteVoiceFix(it.at); fixVer++ })
 
-        // 할 일 하나
+        // 할 일 하나: 끼니때 밥 사진 안 보냈으면 그게 먼저
         Button(
             onClick = {
-                if (openStudy == null) store.setStudyOpen("manual", LocalDateTime.now())
-                onGoStudy()
+                if (mealDue != null) shoot(mealDue)
+                else {
+                    if (openStudy == null) store.setStudyOpen("manual", LocalDateTime.now())
+                    onGoStudy()
+                }
             },
             modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
         ) {
             Text(
                 when {
+                    mealDue != null -> "${mealDue.label} 사진 찍기"
                     openStudy != null -> "공부 중 · ${HabitCalc.minText(java.time.Duration.between(openStudy, t).toMinutes().toInt().coerceAtLeast(0))}"
                     plan != null -> "${plan.subject.ifBlank { "공부" }} 시작"
                     else -> "공부 시작"
@@ -221,6 +266,9 @@ fun SpiritTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }, onG
                 fontSize = 17.sp, fontWeight = FontWeight.Bold,
             )
         }
+
+        ExperimentPanel(store, s.today.date, s.cbt, recent, fixes, onChanged = { dataVer++ })
+        ScriptPanel(store, s.cbt, fixes, onChanged = { dataVer++ })
 
         // 오늘 받은 힘
         NightPanel {

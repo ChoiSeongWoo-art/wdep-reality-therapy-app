@@ -148,6 +148,13 @@ class ScreensTest {
         s.addWorkThrough(noticed = true, changed = true, date = day)
         s.mergeSpiritLedger(mapOf(day.minusDays(20).toString() to 190))
 
+        // 인지행동치료: 지난 며칠 밤에 적은 치우친 생각과, 어제 하기로 한 행동 실험
+        s.saveNote(Note(10, day.minusDays(1).atTime(23, 40), "임용 망치면 인생 망함. 이번에도 공부 제대로 못 했다.", "집"))
+        s.saveNote(Note(11, day.minusDays(3).atTime(23, 10), "시험 하나 망하면 끝장이다. 남들은 벌써 다 했겠지.", "집"))
+        s.saveNote(Note(12, day.minusDays(5).atTime(22, 50), "성적 완벽하게 받아야 하는데 또 틀렸다. 이러다 임용 떨어지면 끝이다.", "집"))
+        s.saveExperiment(Experiment(500, day.minusDays(1), "perfect", "계획 하나를 80%만 하고 끝내기", "큰일 날 것 같다"))
+        s.saveDoc(BgDoc(201, BgDoc.LIFE, "중학교 시절", "2014~2016", "시험 성적이 떨어지면 집에서 말이 줄었다. 칭찬은 1등 했을 때만 들었다."))
+
         // 스터디 플래너: 오전 계획은 지켰고, 오후 계획은 조금만 했고, 저녁 계획은 지금
         s.addStudySession(at(9, 10), at(10, 25))
         s.addStudySession(at(14, 20), at(14, 45))
@@ -178,6 +185,10 @@ class ScreensTest {
         // 1. 정령 (첫 화면). 3D 파일이 없고 컴퓨터 시험이라 3D 대신 빛 덩어리로 보인다
         rule.waitUntil(10_000) { rule.onAllNodesWithText("오늘 받은 힘").fetchSemanticsNodes().isNotEmpty() }
         shot("01-정령")
+        rule.onNodeWithText("실험").performScrollTo()
+        shot("18-정령-실험")
+        rule.onNodeWithText("내 각본").performScrollTo()
+        shot("19-정령-각본")
         rule.onNodeWithText("정령 모습 파일").performScrollTo()
         shot("02-정령-아래")
 
