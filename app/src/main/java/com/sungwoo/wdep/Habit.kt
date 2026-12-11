@@ -121,15 +121,15 @@ object HabitCalc {
      * 오빠가 적은 말을 되받아치고, 그날 기록을 근거로 들이밀고, 대신 할 일을 하나 정해 준다.
      */
     fun message(now: LocalDateTime, app: String, minutesNow: Int, p: HeavyPattern?, note: Note?,
-                studyMinToday: Int = 0, stepsToday: Int = 0): List<Say> {
+                studyMinToday: Int = 0, stepsToday: Int = 0, sit: SituationCtx? = null): List<Say> {
         val out = mutableListOf(Say("habit.open", "야, $app ${minutesNow}분째거든? 이제 내려놔라.",
             mapOf("app" to app, "min" to "$minutesNow")))
         if (note != null) {
             val m = Duration.between(note.time, now).toMinutes()
             val q = firstSentence(note.text)
-            val where = if (note.place.isNotBlank()) "${note.place}에서 " else ""
-            val vars = buildMap { put("q", q); put("ago", ago(m)); put("app", app); if (note.place.isNotBlank()) put("place", note.place) }
-            out += Say("habit.note" + if (note.place.isNotBlank()) ".place" else "",
+            val where = Situation.of(note, sit)
+            val vars = buildMap { put("q", q); put("ago", ago(m)); put("app", app); if (where.isNotEmpty()) put("place", where.trim()) }
+            out += Say("habit.note" + if (where.isNotEmpty()) ".place" else "",
                 "${ago(m)} 전에 $where${quoteRago(q)} 적어 놓고 지금 이거 보고 있잖아.", vars)
             val ev = if (studyMinToday >= 10) "오늘 공부도 ${minText(studyMinToday)} 했거든?" else null
             out += Cbt.challenge(note.text, ev)
@@ -191,7 +191,7 @@ object HabitWatch {
             if (b.isAfter(a)) Duration.between(a, b).toMinutes().toInt() else 0
         } + (s.usage(today)?.study?.sum() ?: 0)
         val steps = s.move(today)?.steps?.sum() ?: 0
-        val lines = Voice.apply(HabitCalc.message(now, label, min, match, note, study, steps), s.voiceFixes())
+        val lines = Voice.apply(HabitCalc.message(now, label, min, match, note, study, steps, s.situation(today)), s.voiceFixes())
         s.addNudge(now, label, min, match != null)
         ctx.startActivity(
             Intent(ctx, HabitNudgeActivity::class.java)

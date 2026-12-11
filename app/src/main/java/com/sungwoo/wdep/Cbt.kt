@@ -237,11 +237,11 @@ object Cbt {
         if (l.size < 3) return null
         fun band(h: Int) = when (h) { in 5..10 -> "아침"; in 11..16 -> "낮"; in 17..21 -> "저녁"; else -> "밤" }
         val bands = l.groupingBy { band(it.time.hour) }.eachCount().maxByOrNull { it.value }
-        val places = l.filter { it.place.isNotBlank() }.groupingBy { it.place }.eachCount().maxByOrNull { it.value }
+        val places = l.mapNotNull { Situation.placeWhen(it.place) }.groupingBy { it }.eachCount().maxByOrNull { it.value }
         val qs = l.sortedByDescending { it.time }.map { it.quote }.distinct().take(2)
         val whenText = when {
             bands != null && bands.value * 10 >= l.size * 6 -> "${bands.key}만 되면"
-            places != null && places.value * 10 >= l.size * 6 -> "${places.key}에만 가면"
+            places != null && places.value * 10 >= l.size * 6 -> places.key
             else -> "요즘"
         }
         val term = d.term + if (HabitCalc.batchimOf(d.term) == true) "이야" else "야"

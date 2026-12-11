@@ -50,7 +50,7 @@ class SpiritCalcTest {
         ))
         val lines = SpiritCalc.lines(at(19, 0), today, null, 2).map { it.text }
         assertEquals("왔네. 오늘 하루 어땠는지 내가 말해 줄게.", lines[0])
-        assertEquals("2시간 20분 전에 월영동에서 '다들 나를 답답하게 볼 것 같았다'라고 적었더라? 내가 그거 못 본 줄 알았지?", lines[1])
+        assertEquals("2시간 20분 전에 '다들 나를 답답하게 볼 것 같았다'라고 적었더라? 내가 그거 못 본 줄 알았지?", lines[1])
         assertTrue(lines[2].contains("아무도 안 했거든"))
         assertEquals("오늘 사람이랑 얘기도 했더라? 그런 날은 확실히 덜 처지잖아. 내일도 한 명은 만나라.", lines[3])
         assertEquals("오늘 공부 1시간 10분 한 건 인정. 내일도 그 정도는 하자.", lines.last())

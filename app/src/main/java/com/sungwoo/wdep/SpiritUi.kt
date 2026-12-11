@@ -185,7 +185,7 @@ fun SpiritTab(
             mealDue != null -> MealCalc.line(mealDue, again = t0.toLocalTime().isAfter(mealDue.ask.plusMinutes(MealCalc.AGAIN_MIN)))
             else -> null
         }
-        Voice.apply(SpiritCalc.lines(t0, s.today, s.yesterday, s.peopleDaysRecent, meal, extra), fixes)
+        Voice.apply(SpiritCalc.lines(t0, s.today, s.yesterday, s.peopleDaysRecent, meal, extra, store.situation(s.today.date)), fixes)
     }
     val kind = remember(stage, filesVer) { SpiritModels.forStage(ctx, stage) }
 

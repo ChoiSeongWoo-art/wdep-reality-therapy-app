@@ -160,7 +160,7 @@ object SpiritCalc {
      * peopleDaysRecent: 최근 4일 중 누군가와 이어진 글이 있던 날 수 (오늘 제외)
      */
     fun lines(now: LocalDateTime, today: SpiritDay, yesterday: SpiritDay?, peopleDaysRecent: Int,
-              meal: Say? = null, extra: Say? = null): List<Say> {
+              meal: Say? = null, extra: Say? = null, sit: SituationCtx? = null): List<Say> {
         val out = mutableListOf<Say>()
         out += when (now.hour) {
             in 5..10 -> Say("day.open.morning", "일어났네? 오늘 뭐 하는지 내가 다 본다. 각오해라.")
@@ -177,11 +177,11 @@ object SpiritCalc {
             val vars = buildMap {
                 put("q", q)
                 if (m < 600) put("ago", HabitCalc.ago(m))
-                if (last.place.isNotBlank()) put("place", last.place)
+                Situation.of(last, sit).takeIf { it.isNotEmpty() }?.let { put("place", it.trim()) }
             }
             val whenText = if (m < 600) "${HabitCalc.ago(m)} 전에 " else "오늘 "
-            val where = if (last.place.isNotBlank()) "${last.place}에서 " else ""
-            out += Say("day.note" + (if (m < 600) ".ago" else "") + (if (last.place.isNotBlank()) ".place" else ""),
+            val where = Situation.of(last, sit)
+            out += Say("day.note" + (if (m < 600) ".ago" else "") + (if (where.isNotEmpty()) ".place" else ""),
                 "$whenText$where${HabitCalc.quoteRago(q)} 적었더라? 내가 그거 못 본 줄 알았지?", vars)
         }
         // 오늘 적은 글 중 생각이 한쪽으로 치우친 말이 있으면 바로잡는다
