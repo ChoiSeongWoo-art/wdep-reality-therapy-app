@@ -25,7 +25,7 @@ class GoalCheckTest {
         val steps = walk("열심히 공부하기")
         assertEquals(listOf(GoalCheck.Miss.MEASURABLE, GoalCheck.Miss.IMMEDIATE), steps.map { it.miss })
         assertEquals("통계 3장 끝내기", steps[0].fix)
-        assertEquals("'열심히'만 있으면 했는지 안 했는지 모르잖아. 얼마나 할지 넣자. '통계 3장 끝내기' 어때?", steps[0].say.text)
+        assertEquals("'열심히'만 있으면 했는지 안 했는지 모르잖아. 얼마나 할지 넣자. '통계 3장 끝내기'로 하자.", steps[0].say.text)
         assertEquals("오늘 9시에 통계 3장 끝내기", steps.last().fix)
         assertNull(GoalCheck.coach("자기 전에 통계 문제 5개 풀기"))
     }
@@ -34,7 +34,7 @@ class GoalCheckTest {
         val o = GoalCheck.coach("교수님이 인정해 주면 자신감 갖기")!!
         assertEquals(GoalCheck.Miss.CONTROLLED, o.miss)
         assertEquals("자기 전에 오늘 내가 한 거 세 개 적기", o.fix)
-        assertTrue(o.say.text.startsWith("교수님은 네가 어떻게 못 하잖아."))
+        assertTrue(o.say.text.startsWith("교수님은 네가 어쩔 수 없잖아."))
         val s = GoalCheck.coach("방학 때 운동 시작하기")!!
         assertEquals(GoalCheck.Miss.IMMEDIATE, s.miss)
         assertEquals("오늘 운동 시작하기", s.fix)
@@ -63,7 +63,7 @@ class GoalCheckTest {
         assertEquals(Distortion.CATASTROPHE to 3, HomeworkCalc.pick(listOf(th(1), th(2), th(3))))
         assertNull(HomeworkCalc.pick(listOf(th(1), th(1))))   // 하루에만 나온 건 아직
         val h = Homework(1, d0, Distortion.CATASTROPHE.habit, "그 자리에서 증거 하나 적기")
-        assertEquals("3일째다. '그 자리에서 증거 하나 적기' 오늘 했냐?", HomeworkCalc.ask(h, d0.plusDays(2)).text)
+        assertEquals("3일째야. '그 자리에서 증거 하나 적기' 오늘 했어?", HomeworkCalc.ask(h, d0.plusDays(2)).text)
         val done = h.copy(done = (0..5L).map { d0.plusDays(it) }.toSet())
         assertEquals(true, done.over(d0.plusDays(7)))
         assertEquals("homework.end.good", HomeworkCalc.result(done).key)

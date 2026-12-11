@@ -68,10 +68,10 @@ object MealCalc {
     }
 
     fun line(k: MealKind, again: Boolean): Say =
-        if (!again) Say("meal.ask.${k.name.lowercase()}", "${k.label} 먹었냐? 먹었으면 찍어서 보내 줘. 안 먹었으면 지금 먹고.", mapOf("meal" to k.label))
-        else Say("meal.again.${k.name.lowercase()}", "아직도 안 보냈네? 먹었으면 ${k.label} 사진 하나만. 안 먹었으면 지금 먹고 찍자.", mapOf("meal" to k.label))
+        if (!again) Say("meal.ask.${k.name.lowercase()}", "${k.label} 먹었어? 먹었으면 사진 하나 찍어 줘. 아직이면 지금 먹고 와.", mapOf("meal" to k.label))
+        else Say("meal.again.${k.name.lowercase()}", "지금 일어나서 밥 먹고 와. 사진 안 오면 다음 거 안 넘어가.", mapOf("meal" to k.label))
 
-    fun thanks(k: MealKind): Say = Say("meal.got", "봤다. ${k.label} 먹은 거 인정. 다음 끼니도 보내 줘.", mapOf("meal" to k.label))
+    fun thanks(k: MealKind): Say = Say("meal.got", "${k.label} 먹었네. 다음 끼니도 찍어 줘.", mapOf("meal" to k.label))
 
     /** 하루 중 먹었다고 보낸 끼니 수 */
     fun count(notes: List<Note>): Int = notes.count(::isMeal)

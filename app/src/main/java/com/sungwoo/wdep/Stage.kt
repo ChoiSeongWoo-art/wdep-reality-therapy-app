@@ -97,7 +97,13 @@ fun StageScreen(
         val todayThoughts = Cbt.thoughts(s.today.written)
         val feel = s.today.written.lastOrNull()?.let { Cbt.feeling(it.text) }?.let { (f, strong) -> Cbt.feelingLine(f, strong, s.lateLastNight) }
         val extra = s.cbt?.let { Cbt.extraLine(it, store.script, todayThoughts, store.experiments(), feel, s.life, s.today.date) }
-        val day = SpiritCalc.lines(t0, s.today, s.yesterday, s.peopleDaysRecent, null, extra, store.situation(s.today.date))
+        val bed = store.bedtime.let { b ->
+            val h = if (b.hour % 12 == 0) 12 else b.hour % 12
+            when (b.minute) { 0 -> "${h}시"; 30 -> "${h}시 반"; else -> "${h}시 ${b.minute}분" }
+        }
+        val firmAll = (s.cbt?.thoughts?.count { it.distortion == Distortion.OVERGENERAL } ?: 0) >= 3
+        val day = SpiritCalc.lines(t0, s.today, s.yesterday, s.peopleDaysRecent, null, extra, store.situation(s.today.date),
+            s.lateRun, bed, firmAll)
             .filterNot { it.key.startsWith("script.old") }
         val mealDue = MealCalc.due(s.today.notes, t0)
         val blocks = store.planBlocks(t0.toLocalDate())
@@ -117,6 +123,11 @@ fun StageScreen(
             homework = store.homework,
             read = s.cbt,
             script = store.script,
+            missed = store.planBlocks(t0.toLocalDate().minusDays(1)).let { y ->
+                val all = store.studyAll(t0)
+                y.firstOrNull { PlannerCalc.result(it, all, t0).state == PlanResult.State.MISSED }
+            },
+            firstToday = blocks.firstOrNull { it.from.isAfter(t0) },
         ))
     }
     var idx by remember(beats) { mutableIntStateOf(0) }
@@ -184,18 +195,23 @@ fun StageScreen(
         if (label != "알았어") me(label)
         val b = beat
         when (b.kind) {
-            BeatKind.MEAL -> if (label == "사진 찍기") b.meal?.let(shoot) else next()
+            BeatKind.MEAL -> when (label) {
+                "사진 찍기" -> b.meal?.let(shoot)
+                // 다시 말했는데 아직이면 넘어가지 않는다. 먹고 와서 처음부터
+                "먹고 올게" -> reply = Beat(BeatKind.END, Say("meal.go", "갔다 와. 사진 기다릴게."), listOf("처음부터"))
+                else -> next()
+            }
             BeatKind.STUDY_OPEN -> {
                 val open = store.studyOpen("manual")
                 val end = LocalDateTime.now()
                 if (open != null && end.isAfter(open)) store.addStudySession(open, end)
                 store.setStudyOpen("manual", null); store.settlePlans(end)
                 val m = if (open == null) 0 else Duration.between(open, end).toMinutes().toInt()
-                say(Say("stage.study.done", "수고했다. ${HabitCalc.minText(m)} 했잖아. 그거 다 힘으로 들어간다.", mapOf("min" to "$m"))); dataVer++
+                say(Say("stage.study.done", "수고했어. ${HabitCalc.minText(m)} 했네. 다 힘으로 들어가.", mapOf("min" to "$m"))); dataVer++
             }
             BeatKind.PLAN_NOW -> {
                 store.setStudyOpen("manual", LocalDateTime.now())
-                say(Say("stage.plan.started", "좋아, 시작 눌렀다. 끝나면 와서 다 했다고 말해 줘.")); dataVer++
+                say(Say("stage.plan.started", "좋아, 시작했어. 끝나면 와서 말해 줘.")); dataVer++
             }
             BeatKind.PLAN_NONE -> onOpen(Screen.PLAN)
             BeatKind.EXP_ASK -> b.exp?.let { e ->
@@ -207,7 +223,7 @@ fun StageScreen(
             }
             BeatKind.EXP_OFFER -> b.plan?.let { p ->
                 store.saveExperiment(Experiment(System.currentTimeMillis(), today, p.group, p.task, p.predict))
-                say(Say("stage.exp.set", "좋아. '${p.task}'. 내일 어땠는지 물어볼 거다.", mapOf("task" to p.task))); dataVer++
+                say(Say("stage.exp.set", "좋아. '${p.task}'. 내일 어땠는지 물어볼게.", mapOf("task" to p.task))); dataVer++
             }
             BeatKind.HW_ASK -> store.homework?.let { h ->
                 val n = if (label == "했어") h.copy(done = h.done + today) else h.copy(missed = h.missed + today)
@@ -229,7 +245,7 @@ fun StageScreen(
                     val fixed = step?.fix ?: pendingGoal
                     input = fixed
                     coachGoal(fixed)
-                } else { input = pendingGoal; reply = Beat(BeatKind.LINE, Say("stage.coach.edit", "그럼 네가 직접 고쳐 봐. 내가 다시 볼게.")) }
+                } else { input = pendingGoal; reply = Beat(BeatKind.LINE, Say("stage.coach.edit", "그럼 직접 고쳐 봐. 내가 다시 볼게.")) }
             }
             BeatKind.END -> { reply = null; made = null; queueVer++ }
             else -> next()
@@ -263,7 +279,7 @@ fun StageScreen(
                     modifier = Modifier.align(Alignment.CenterEnd).clickable { onOpen(Screen.ABOUT) }.padding(vertical = 8.dp))
                 if (showGains) GainsCard(s, Modifier.align(Alignment.TopCenter))
             }
-            Bubble(said.text, onTap = { if (mode == Mode.NONE && beat.kind != BeatKind.END) next() }, onFix = { fixing = true })
+            Bubble(said.text, onTap = { if (mode == Mode.NONE && beat.kind != BeatKind.END && !(beat.kind == BeatKind.MEAL && "먹고 올게" in beat.acts)) next() }, onFix = { fixing = true })
             Spacer(Modifier.height(12.dp))
             if (mode != Mode.NONE && beat.kind != BeatKind.COACH) {
                 InputRow(input, onChange = { input = it }, onSend = ::send, onCancel = { mode = Mode.NONE; input = ""; reply = null },
@@ -386,7 +402,7 @@ private fun GainsCard(s: SpiritData.Snapshot, modifier: Modifier) {
     NightPanel(modifier.padding(top = 8.dp)) {
         Text("오늘 받은 힘", style = Type.head)
         val gains = SpiritCalc.gains(s.today)
-        if (gains.isEmpty()) Text("아직 없다. 하나만 하자.", style = Type.small)
+        if (gains.isEmpty()) Text("아직 없어. 하나만 하자.", style = Type.small)
         gains.forEach { g ->
             Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Text(g.feed.what, style = Type.body, modifier = Modifier.weight(1f))
@@ -409,7 +425,7 @@ fun HistoryScreen(tick: Int) {
     var fixing by remember { mutableStateOf<SpokenLine?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (log.isEmpty()) Text("아직 나눈 얘기가 없다.", style = Type.small)
+        if (log.isEmpty()) Text("아직 나눈 얘기가 없어.", style = Type.small)
         log.groupBy { it.time.toLocalDate() }.toSortedMap(compareByDescending { it }).forEach { (d, l) ->
             Text(dayTitle(d), style = Type.head, modifier = Modifier.padding(top = 10.dp))
             l.forEach { x ->
@@ -460,9 +476,9 @@ fun AboutScreen(tick: Int) {
         val r = read
         Text(
             when {
-                r?.lifeQuote != null && r.theme != null -> "네가 써 둔 거에 '${r.lifeQuote}' 있잖아. 요즘 네가 쓰는 '${r.theme.belief}'는 말이랑 이어져 있는 것 같거든? 그래서 내가 자꾸 그 얘기 하는 거다."
-                docs.isEmpty() -> "심리검사 결과나 지난 이야기 넣어 주면 내가 너를 더 잘 안다. 네 말 그대로 기억해 둘게."
-                else -> "여기 적어 준 거 다 읽었다. 네 믿음이랑 옛 각본 얘기할 때 이거 같이 본다."
+                r?.lifeQuote != null && r.theme != null -> "네가 써 둔 거에 '${r.lifeQuote}' 있잖아. 요즘 쓰는 '${r.theme.belief}'라는 말이랑 이어져 보여서 내가 자꾸 그 얘기 하는 거야."
+                docs.isEmpty() -> "심리검사 결과나 지난 이야기 넣어 주면 너를 더 잘 알 수 있어. 네 말 그대로 기억해 둘게."
+                else -> "여기 적어 준 거 다 읽었어. 믿음이랑 옛 각본 얘기할 때 같이 볼게."
             }, style = Type.body,
         )
         listOf(BgDoc.TEST to "심리검사", BgDoc.LIFE to "지난 이야기").forEach { (kind, label) ->

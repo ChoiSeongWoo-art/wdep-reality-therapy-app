@@ -151,12 +151,12 @@ object AutoPlan {
     fun madeLine(r: Result, events: List<CalEvent>): Say {
         val n = r.blocks.size
         val first = r.blocks.firstOrNull()
-        val ev = if (events.isEmpty()) "" else " ${events.first().title}${if (events.size > 1) " 같은 일정" else ""} 시간은 뺐다."
+        val ev = if (events.isEmpty()) "" else " ${events.first().title}${if (events.size > 1) " 같은 일정" else ""} 시간은 뺐어."
         return when {
-            first == null -> Say("auto.none", "오늘은 공부 칸이 안 나온다. 과목이나 시간을 먼저 넣어 줘야 내가 짜지.")
-            r.usedDefault -> Say("auto.default", "공부 시간을 안 정해 놨길래 저녁 7시부터 ${n}칸 잡았다.$ev 첫 칸은 ${UsageCalc.clock(first.from)} ${first.label}.",
+            first == null -> Say("auto.none", "오늘은 공부 칸이 안 나와. 과목이나 시간을 먼저 넣어 줘야 짤 수 있어.")
+            r.usedDefault -> Say("auto.default", "공부 시간을 안 정해 놔서 저녁 7시부터 ${n}칸 잡았어.$ev 첫 칸은 ${UsageCalc.clock(first.from)} ${first.label}.",
                 mapOf("n" to "$n", "first" to first.label))
-            else -> Say("auto.made", "오늘 할 일 ${n}개 짜 놨거든?$ev 첫 칸은 ${UsageCalc.clock(first.from)} ${first.label}. 바꿀 거 있으면 바꿔.",
+            else -> Say("auto.made", "오늘 할 일 ${n}개 짜 놨어.$ev 첫 칸은 ${UsageCalc.clock(first.from)} ${first.label}. 바꿀 거 있으면 바꿔.",
                 mapOf("n" to "$n", "first" to first.label))
         }
     }

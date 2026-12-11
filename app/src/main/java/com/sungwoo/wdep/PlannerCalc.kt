@@ -78,23 +78,42 @@ object PlannerCalc {
     fun current(blocks: List<PlanBlock>, now: LocalDateTime): PlanBlock? =
         blocks.firstOrNull { !now.isBefore(it.from) && now.isBefore(it.to) }
 
-    /** 공부 계획 시간에 다른 앱을 오래 쓸 때 정령이 하는 말. 툭툭 던지는 여동생 말투로, 오빠가 적은 과목과 시간을 그대로 들이민다 */
-    fun nudge(now: LocalDateTime, b: PlanBlock, app: String, minutesNow: Int, studiedSoFar: Int, doneBlocksToday: Int): List<Say> {
+    /** 할 일 이름을 시키는 말로: '통계 3장 끝내기' → '통계 3장 끝내' */
+    fun order(label: String, subject: String): String {
+        val l = label.trim()
+        val ends = listOf("끝내기" to "끝내", "하기" to "해", "읽기" to "읽어", "풀기" to "풀어", "보기" to "봐",
+            "쓰기" to "써", "외우기" to "외워", "듣기" to "들어", "적기" to "적어", "고치기" to "고쳐")
+        ends.firstOrNull { l.endsWith(it.first) }?.let { (a, b) -> return l.removeSuffix(a) + b }
+        return "${studyWord(subject.ifBlank { l.ifBlank { "공부" } })} 해"
+    }
+
+    /**
+     * 공부하기로 한 시간에 다른 앱을 오래 볼 때 정령이 하는 말.
+     * again: 이 칸에서 앞서 이미 말한 횟수. 한 번 넘어갔는데 또 그러면 단호하게 한 줄로 끝낸다.
+     */
+    fun nudge(now: LocalDateTime, b: PlanBlock, app: String, minutesNow: Int, studiedSoFar: Int, doneBlocksToday: Int,
+              again: Int = 0): List<Say> {
         val left = Duration.between(now, b.to).toMinutes().toInt().coerceAtLeast(1)
         val span = "${UsageCalc.clock(b.from)}부터 ${UsageCalc.clock(b.to)}까지"
         val subject = b.subject.ifBlank { "공부" }
         val v = mapOf("subject" to subject, "span" to span, "app" to app, "min" to "$minutesNow")
+        if (again > 0) {
+            val task = order(b.label, b.subject)
+            return listOf(
+                if (minutesNow >= 30) Say("plan.firm.phone", "오빠, 폰 이리 줘. 30분 뒤에 돌려줄게. 그동안 $task.", v + ("task" to task))
+                else Say("plan.firm.excuse", "변명은 나중에 들을게. 지금 책 펴. 10분만 하고 얘기해.", v)
+            )
+        }
         val out = mutableListOf(
-            Say("plan.open", "야, ${studyWord(subject)} 한다며.", v),
-            Say("plan.written", "$span ${studyWord(subject)} 한다고 적은 거 너잖아. 근데 $app ${minutesNow}분째거든?", v),
+            Say("plan.open", "지금 ${studyWord(subject)} 시간이잖아. $app ${minutesNow}분째야.", v),
         )
         out += when {
-            studiedSoFar >= 10 -> Say("plan.started", "이번 시간에 벌써 ${HabitCalc.minText(studiedSoFar)} 해 놓고 여기서 놓을 거냐? 아깝잖아.",
+            studiedSoFar >= 10 -> Say("plan.started", "벌써 ${HabitCalc.minText(studiedSoFar)} 해 놨는데 여기서 끊기면 아깝지.",
                 v + ("studied" to HabitCalc.minText(studiedSoFar)))
-            doneBlocksToday > 0 -> Say("plan.kept", "오늘 계획 ${doneBlocksToday}개 지켜 놓고 이건 안 지킬 거냐?", v + ("done" to "$doneBlocksToday"))
-            else -> Say("plan.notyet", "아직 시작도 안 했더라? 지금 하면 그래도 ${HabitCalc.minText(left)} 남았거든?", v + ("left" to HabitCalc.minText(left)))
+            doneBlocksToday > 0 -> Say("plan.kept", "오늘 ${doneBlocksToday}개 지켰잖아. 이것도 지키자.", v + ("done" to "$doneBlocksToday"))
+            else -> Say("plan.notyet", "아직 시작 전이네. 지금 하면 ${HabitCalc.minText(left)} 남아.", v + ("left" to HabitCalc.minText(left)))
         }
-        out += Say("plan.go", "폰 엎어 놓고 책 펴자. 공부 시작은 내가 눌러 줄게.", v)
+        out += Say("plan.go", "폰 엎어 놓고 책 펴. 시작은 내가 눌러 줄게.", v)
         return out
     }
 }

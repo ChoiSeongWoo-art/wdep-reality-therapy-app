@@ -41,15 +41,21 @@ class PlannerCalcTest {
     fun nudgeNamesSubjectAndTime() {
         val lines = PlannerCalc.nudge(t(18, 52), stats, "인스타그램", 14, 0, 1).map { it.text }
         assertEquals(listOf(
-            "야, 통계 과제 한다며.",
-            "오후 6:30부터 오후 8:00까지 통계 과제 한다고 적은 거 너잖아. 근데 인스타그램 14분째거든?",
-            "오늘 계획 1개 지켜 놓고 이건 안 지킬 거냐?",
-            "폰 엎어 놓고 책 펴자. 공부 시작은 내가 눌러 줄게.",
+            "지금 통계 과제 시간이잖아. 인스타그램 14분째야.",
+            "오늘 1개 지켰잖아. 이것도 지키자.",
+            "폰 엎어 놓고 책 펴. 시작은 내가 눌러 줄게.",
         ), lines)
         val started = PlannerCalc.nudge(t(19, 10), stats, "유튜브", 12, 25, 0)
-        assertEquals("이번 시간에 벌써 25분 해 놓고 여기서 놓을 거냐? 아깝잖아.", started[2].text)
+        assertEquals("벌써 25분 해 놨는데 여기서 끊기면 아깝지.", started[1].text)
         val none = PlannerCalc.nudge(t(19, 10), stats, "유튜브", 12, 0, 0)
-        assertEquals("아직 시작도 안 했더라? 지금 하면 그래도 50분 남았거든?", none[2].text)
+        assertEquals("아직 시작 전이네. 지금 하면 50분 남아.", none[1].text)
+        // 같은 칸에서 또 그러면 한 줄로 단호하게
+        assertEquals(listOf("변명은 나중에 들을게. 지금 책 펴. 10분만 하고 얘기해."),
+            PlannerCalc.nudge(t(19, 10), stats, "유튜브", 12, 0, 0, again = 1).map { it.text })
+        assertEquals(listOf("오빠, 폰 이리 줘. 30분 뒤에 돌려줄게. 그동안 통계 과제 해."),
+            PlannerCalc.nudge(t(19, 10), stats, "유튜브", 35, 0, 0, again = 1).map { it.text })
+        assertEquals("통계 3장 끝내", PlannerCalc.order("통계 3장 끝내기", "통계"))
+        assertEquals("집단심리학 41~55쪽 읽어", PlannerCalc.order("집단심리학 41~55쪽 읽기", "집단심리학"))
     }
 
     @Test

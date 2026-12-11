@@ -323,6 +323,15 @@ class ScreensTest {
     }
 
     @Test
+    fun firmNudgeScreen() {
+        val d = LocalDate.of(2026, 12, 10)
+        val b = PlanBlock(3, d, LocalTime.of(18, 30), LocalTime.of(20, 0), "통계", "3장 끝내기")
+        val lines = PlannerCalc.nudge(d.atTime(19, 20), b, "유튜브", 35, 0, 0, again = 1)
+        rule.setContent { AppTheme { HabitNudgeScreen(lines, {}, {}, animate = false, plan = true) } }
+        shot("25-되풀이-단호하게")
+    }
+
+    @Test
     fun voiceFixScreen() {
         val d = LocalDate.of(2026, 12, 10)
         val b = PlanBlock(3, d, LocalTime.of(18, 30), LocalTime.of(20, 0), "통계 과제")

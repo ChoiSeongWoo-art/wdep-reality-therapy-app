@@ -41,23 +41,27 @@ class HabitCalcTest {
         val lines = HabitCalc.message(now, "유튜브", 25, HeavyPattern(17, "유튜브", 5, 50, 14), note, 70, 4000)
         assertEquals(
             listOf(
-                "야, 유튜브 25분째거든? 이제 내려놓자.",
-                "1시간 15분 전에 '나만 뒤처진 것 같다'라고 적어 놓고 지금 이거 보고 있잖아.",
-                "'나만 뒤처진 것 같다'래. 또 남 얘기냐? 오늘 공부도 1시간 10분 했거든? 남 말고 어제 너랑 비교하자.",
-                "지난 14일 중에 5일이나 이 시간에 유튜브를 붙잡고 있었더라? 오늘은 여기서 끊자.",
-                "폰 충전기에 꽂아 놓고 그냥 눕자. 내일 아침에 봐도 안 늦거든?",
+                "유튜브 25분째야. 이제 내려놓자.",
+                "1시간 15분 전에 '나만 뒤처진 것 같다'라고 적었지. 그러고 계속 이거 보고 있었어.",
+                "'나만 뒤처진 것 같다'래. 남 말고 어제 너랑 비교하자. 오늘 공부도 1시간 10분 했잖아.",
+                "요즘 이 시간마다 유튜브를 붙잡고 있어. 14일 중에 5일. 오늘은 여기서 끊자.",
+                "충전기에 꽂아 두고 누워. 내일 아침에 봐도 안 늦어.",
             ),
             lines.map { it.text },
         )
         assertEquals("reframe.compare.ev", lines[2].key)
         assertEquals("지훈아", HabitCalc.aYa("지훈"))
+        // 오늘 이미 한 번 말했는데 또 그러면 한 줄로 단호하게
+        val again = HabitCalc.message(now, "유튜브", 25, null, note, 70, 4000, nudgedToday = 1)
+        assertEquals(listOf("habit.firm.night"), again.map { it.key })
+        assertEquals("오빠, 폰 이리 줘. 30분 뒤에 돌려줄게. 그동안 공부 25분 해.", HabitCalc.firm(now.withHour(15), 30, 8000).text)
     }
 
     @Test fun insteadDependsOnTime() {
         val d = LocalDateTime.of(2026, 12, 11, 15, 0)
         assertTrue(HabitCalc.instead(d, 30, 8000).text.startsWith("공부 앱"))
         assertTrue(HabitCalc.instead(d.withHour(7), 0, 500).text.startsWith("밖에"))
-        assertTrue(HabitCalc.instead(d.withHour(1), 0, 0).text.startsWith("폰 충전기"))
+        assertTrue(HabitCalc.instead(d.withHour(1), 0, 0).text.startsWith("충전기"))
     }
 
     @Test fun particles() {

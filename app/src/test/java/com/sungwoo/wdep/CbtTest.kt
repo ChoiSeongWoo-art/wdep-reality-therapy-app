@@ -35,7 +35,7 @@ class CbtTest {
         assertEquals(2, r.step)
         assertEquals("칭찬은 1등 했을 때만 들었다", r.lifeQuote)
         val p = Cbt.patternLine(r.thoughts)!!
-        assertTrue(p.text.startsWith("너 밤만 되면 또 이 소리 하더라? 2주 동안 3번이거든?"))
+        assertTrue(p.text.startsWith("밤만 되면 또 같은 말 했어. 2주 동안 3번."))
         assertTrue(p.text.contains("파국화인 거 알지?"))
         assertTrue(Cbt.scriptLine(Theme.ACHIEVE, r.lifeQuote).text.contains("'잘해야 인정받는다'"))
         // 새 결정을 쓰면 옛 각본이 다시 나올 때 그걸 들이민다
@@ -54,7 +54,7 @@ class CbtTest {
         assertEquals(e, Cbt.pending(listOf(e), day))
         val done = e.copy(done = true, better = true)
         assertNull(Cbt.pending(listOf(done), day))
-        assertEquals("봐라. '큰일 날 것 같다'며. 근데 아니었잖아. 이거 내가 기억해 둔다.", Cbt.resultLine(done).text)
+        assertEquals("'큰일 날 것 같다'고 했잖아. 근데 아니었지. 이건 내가 기억해 둘게.", Cbt.resultLine(done).text)
         assertNotNull(Cbt.proofLine(listOf(done), "perfect"))
         assertEquals(done, Experiment.listFrom(Experiment.listToJson(listOf(done))).first())
         assertEquals(1, SpiritCalc.gains(SpiritDay(day, tried = 1)).count { it.feed == Feed.TRY })

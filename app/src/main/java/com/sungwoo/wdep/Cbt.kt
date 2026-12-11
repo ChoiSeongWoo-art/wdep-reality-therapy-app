@@ -162,24 +162,24 @@ object Cbt {
 
     fun feelingLine(f: Feeling, strong: Boolean, lateNight: Boolean): Say {
         val text = when (f) {
-            Feeling.ANXIOUS -> if (strong) "불안 엄청 올라왔네. 지금 내린 결론은 믿지 마. 물 한 잔 마시고 10분만 걷고 오자."
-                else "좀 불안하지? 머리로 굴리지 말고 손으로 하나 해 봐."
-            Feeling.DOWN -> if (strong) "많이 처졌네. 오늘은 큰 거 하지 말자. 밥 먹고 씻기만 해도 된다."
-                else "좀 처졌네. 밖에 10분만 나갔다 오자."
-            Feeling.ANGRY -> if (strong) "많이 열받았네. 지금은 아무한테도 보내지 마. 한 시간 뒤에 하자."
+            Feeling.ANXIOUS -> if (strong) "불안이 많이 올라왔네. 지금 내린 결론은 믿지 마. 물 마시고 10분만 걷고 와."
+                else "좀 불안하지? 머리로 굴리지 말고 손으로 하나 해."
+            Feeling.DOWN -> if (strong) "많이 처졌네. 오늘은 큰 거 하지 말자. 밥 먹고 씻기만 해."
+                else "좀 처졌네. 밖에 10분만 나갔다 와."
+            Feeling.ANGRY -> if (strong) "많이 화났네. 지금은 아무한테도 보내지 마. 한 시간 뒤에 하자."
                 else "짜증 났구나. 뭐 때문인지 한 줄만 더 적어 봐."
-            Feeling.SHAME -> if (strong) "또 자기를 엄청 패네. 친구가 똑같이 했으면 걔한테 그렇게 말하겠냐? 그 말은 지우자."
-                else "자기 탓 좀 했네. 실수한 거랑 네가 별로인 거랑은 다르거든? 할 거 하자."
-            Feeling.LONELY -> if (strong) "많이 외로웠구나. 지금 한 명한테 먼저 연락해 봐. 한 줄이면 돼."
+            Feeling.SHAME -> if (strong) "또 자기를 몰아붙이네. 친구가 그랬으면 그렇게 말 안 하잖아. 그 말은 지우자."
+                else "실수한 거랑 네가 별로인 거랑은 달라. 할 거 하자."
+            Feeling.LONELY -> if (strong) "많이 외로웠구나. 지금 한 명한테 먼저 연락해. 한 줄이면 돼."
                 else "좀 외로웠지? 오늘은 사람 있는 데 가서 공부하자."
         }
         val key = "cbt.feel.${f.name.lowercase()}" + (if (strong) ".strong" else "") + (if (lateNight) ".night" else "")
-        return Say(key, if (lateNight) "$text 어젯밤 폰 늦게까지 한 것도 있거든? 오늘은 일찍 내려놓자." else text)
+        return Say(key, if (lateNight) "$text 어젯밤 늦게까지 폰 본 것도 있어. 오늘은 일찍 내려놓자." else text)
     }
 
     // ───────── 치우친 생각 되받아치기 (기존 여섯 가지는 SpiritCalc.reframe 이 맡는다) ─────────
 
-    fun challenge(text: String, ev: String?): Say? {
+    fun challenge(text: String, ev: String?, firm: Boolean = false): Say? {
         val (d, w) = find(text) ?: return null
         val q = SpiritCalc.clause(text, w)
         val qr = HabitCalc.quoteRae(q)
@@ -190,14 +190,14 @@ object Cbt {
             Distortion.CATASTROPHE -> {
                 val exam = listOf("임용", "시험", "합격", "붙").any { it in text }
                 say(if (exam) "catastrophe.exam" else "catastrophe",
-                    if (exam) "$qr. 임용 한 번 떨어지면 인생 끝나냐? 다시 보는 사람 천지거든? 그 말은 지우자."
-                    else "$qr. 그거 망치면 진짜 다 끝나냐? 제일 나빠 봤자 한 번 더 하는 거잖아. 그 말은 지우자.")
+                    if (exam) "$qr. 임용 한 번 떨어진다고 인생 안 끝나. 다시 보는 사람 많아. 그 말은 지우자."
+                    else "$qr. 그거 망쳐도 다 끝나진 않아. 제일 나빠 봤자 한 번 더 하는 거잖아.")
             }
-            Distortion.ALL_OR_NOTHING -> say("allnone", "$qr. 완벽 아니면 0점이냐? 70점도 점수거든? 할 수 있는 만큼만 하고 끝내.")
-            Distortion.DISCOUNT -> say("discount", "$qr. 또 잘한 거 깎네? 운이 매번 그렇게 좋을 리가 없잖아. 그냥 잘했다고 해.")
-            Distortion.EMOTION -> say("emotion", "$qr. 기분이 그렇다고 진짜 그런 건 아니거든? 결론 내리지 말고 하던 거나 하자.")
-            Distortion.PERSONAL -> say("personal", "$qr. 그게 다 네 탓이냐? 네가 어쩔 수 있었던 것만 남기고 나머진 내려놓자.")
-            else -> SpiritCalc.reframe(text, ev)
+            Distortion.ALL_OR_NOTHING -> say("allnone", "$qr. 완벽 아니면 0점은 아니잖아. 70점도 점수야. 할 수 있는 만큼만 하고 끝내.")
+            Distortion.DISCOUNT -> say("discount", "$qr. 또 잘한 걸 깎네. 운이 매번 좋을 수는 없어. 그냥 잘한 거야.")
+            Distortion.EMOTION -> say("emotion", "$qr. 기분이 그렇다고 사실도 그런 건 아니야. 결론은 미루고 하던 거 하자.")
+            Distortion.PERSONAL -> say("personal", "$qr. 그게 다 네 탓은 아니야. 네가 어쩔 수 있었던 것만 남기고 나머진 내려놔.")
+            else -> SpiritCalc.reframe(text, ev, firm)
         }
     }
 
@@ -247,16 +247,16 @@ object Cbt {
         val term = d.term + if (HabitCalc.batchimOf(d.term) == true) "이야" else "야"
         val quoted = qs.joinToString(", ") { "'$it'" }
         return Say("cbt.pattern" + if (whenText != "요즘") ".when" else "",
-            "너 $whenText 또 이 소리 하더라? 2주 동안 ${l.size}번이거든? $quoted. 이거 ${d.term}인 거 알지? 네 전공이잖아. 이 말 또 나오면 바로 적어 줘.",
+            "$whenText 또 같은 말 했어. 2주 동안 ${l.size}번. $quoted. 이거 ${d.term}인 거 알지? 네 전공이잖아. 또 나오면 바로 적어.",
             mapOf("when" to whenText, "n" to "${l.size}", "q" to quoted, "term" to d.term))
     }
 
     fun schemaLine(t: Theme): Say = Say("cbt.schema",
-        "너 적은 거 보면 다 ${t.about} 얘기거든? 내가 보기엔 네 속에 '${t.belief}'가 박혀 있다. 진짜 그런지 하나씩 확인해 보자.",
+        "적은 거 보면 다 ${t.about} 얘기야. 네 속에 '${t.belief}'가 깔려 있는 것 같아. 진짜 그런지 하나씩 보자.",
         mapOf("about" to t.about, "belief" to t.belief))
 
     fun topicLine(word: String, n: Int): Say = Say("cbt.topic",
-        "$word 얘기 2주 동안 ${n}일이나 적었거든? 혼자 굴리지 말고 오늘 10분만 날 잡고 정리하자.",
+        "$word 얘기를 2주 동안 ${n}일 적었어. 혼자 굴리지 말고 오늘 10분만 날 잡고 정리하자.",
         mapOf("topic" to word, "n" to "$n"))
 
     /** 치우친 생각을 적은 날이 거의 다 전날 밤 폰을 늦게까지 한 날이면 */
@@ -268,7 +268,7 @@ object Cbt {
         val without = pairs.filter { !it.first }
         val other = if (without.isEmpty()) 0.0 else without.count { it.second }.toDouble() / without.size
         if (rate < 0.66 || rate <= other) return null
-        return Say("cbt.life.night", "근데 이런 말 적은 날은 거의 다 전날 밤에 폰 늦게까지 한 날이거든? 오늘은 잘 시간 되면 폰 내려놓자.")
+        return Say("cbt.life.night", "이런 말 적은 날은 거의 다 전날 밤 늦게까지 폰 본 날이야. 오늘은 잘 시간 되면 내려놓자.")
     }
 
     // ───────── 옛 각본과 새 결정 ─────────
@@ -276,13 +276,13 @@ object Cbt {
     fun scriptLine(t: Theme, lifeQuote: String?): Say {
         val life = if (lifeQuote != null) "네가 써 둔 거에 ${HabitCalc.quoteRago(lifeQuote)} 적었잖아. " else ""
         return Say("script.old" + if (lifeQuote != null) ".life" else "",
-            "${life}내가 보기엔 너 어릴 때부터 '${t.early}'는 말을 달고 살았다. 그래서 '${t.script}'는 각본을 혼자 써 놓은 거고. 네가 쓴 거니까 네가 고쳐 써라.",
+            "${life}내가 보기엔 어릴 때부터 '${t.early}'는 생각을 붙들고 살았던 것 같아. 그게 '${t.script}'는 각본이 된 거고. 네가 쓴 거니까 고쳐 쓰는 것도 너야.",
             buildMap { put("early", t.early); put("script", t.script); if (lifeQuote != null) put("life", lifeQuote) })
     }
 
     /** 새로 결정한 문장을 옛 각본이 다시 나올 때 들이민다 */
     fun decisionBack(decision: String): Say = Say("script.back",
-        "또 옛날 각본 나왔네. 너 이렇게 쓰기로 했잖아. '$decision'. 벌써 까먹었냐? 한 번 더 읽어 봐.",
+        "또 옛날 각본 나왔어. '$decision'. 이렇게 쓰기로 했잖아. 한 번 더 읽어.",
         mapOf("decision" to decision))
 
     // ───────── 행동 실험 ─────────
@@ -291,21 +291,21 @@ object Cbt {
 
     fun experimentFor(group: String, topic: String? = null): Plan = when (group) {
         "perfect" -> Plan(group, "계획 하나를 80%만 하고 끝내기", "큰일 날 것 같다",
-            Say("exp.perfect", "오늘 계획 하나만 80%까지 하고 끝내 봐. 큰일 날 거라고 생각하지? 내일 진짜 큰일 났는지 내가 물어본다."))
+            Say("exp.perfect", "오늘 계획 하나만 80%까지 하고 끝내 봐. 큰일 날 것 같지? 내일 진짜 그랬는지 물어볼게."))
         "people" -> Plan(group, "아는 사람 한 명한테 먼저 짧게 연락하기", "귀찮아하거나 무시할 것 같다",
-            Say("exp.people", "아는 사람 한 명한테 먼저 연락해 보자. 한 줄이면 돼. 다들 귀찮아할 거라며? 진짜 그런지 보자."))
+            Say("exp.people", "아는 사람 한 명한테 먼저 연락해 보자. 한 줄이면 돼. 귀찮아할 것 같다며. 진짜 그런지 보자."))
         "try" -> Plan(group, "안 될 것 같은 거 25분만 해 보기", "해 봤자 안 될 것 같다",
-            Say("exp.try", "어차피 안 된다며? 그럼 25분만 해 봐. 진짜 안 되는지 내일 나한테 말해 줘."))
+            Say("exp.try", "어차피 안 될 것 같다며. 그럼 25분만 해 봐. 진짜 안 되는지 내일 말해 줘."))
         "kind" -> Plan(group, "오늘 잘한 일 세 개 적기", "적을 게 없을 것 같다",
-            Say("exp.kind", "오늘 잘한 거 세 개만 적어 봐. 네 말대로 한심하면 세 개도 안 나오겠지?"))
+            Say("exp.kind", "오늘 잘한 거 세 개만 적어 봐. 생각보다 나올 거야."))
         "start" -> Plan(group, "'해야 하는데' 하던 거 5분만 하기", "시작해도 금방 그만둘 것 같다",
-            Say("exp.start", "'해야 하는데' 그만하고 그거 딱 5분만 하자. 5분 해도 못 하겠으면 그때 그만둬도 돼."))
+            Say("exp.start", "'해야 하는데' 그만하고 그거 딱 5분만 하자. 5분 해도 안 되면 그때 그만둬."))
         "self" -> Plan(group, "하루 동안 남 기록 안 보고 어제 내 기록이랑만 비교하기", "남이랑 안 비교하면 더 불안할 것 같다",
-            Say("exp.self", "오늘 하루는 남 기록 보지 말자. 어제 네 기록이랑만 비교하는 거다."))
+            Say("exp.self", "오늘은 남 기록 보지 말자. 어제 네 기록이랑만 비교하는 거야."))
         "feel" -> Plan(group, "불안할 때 10분 걷고 나서 다시 생각해 보기", "걸어도 그대로일 것 같다",
             Say("exp.feel", "불안하면 결론 내리지 말고 10분 걷고 와. 걷고 나서도 똑같은지 보자."))
         else -> Plan("worry", "${topic ?: "걱정"} 걱정을 10분 동안 다 적고 지금 할 일 하나 고르기", "적어 봤자 소용없을 것 같다",
-            Say("exp.worry", "${topic ?: "그"} 걱정, 오늘 10분만 날 잡고 다 적어 보자. 그중에 지금 할 거 하나만 골라서 하는 거다.",
+            Say("exp.worry", "${topic ?: "그"} 걱정, 오늘 10분만 날 잡고 다 적어 보자. 그중에 지금 할 거 하나만 골라서 하는 거야.",
                 mapOf("topic" to (topic ?: "그"))))
     }
 
@@ -320,15 +320,15 @@ object Cbt {
     /** 실험 결과를 듣고 하는 말 */
     fun resultLine(e: Experiment): Say = when {
         e.done == true && e.better == true -> Say("exp.result.better",
-            "봐라. '${e.predict}'며. 근데 아니었잖아. 이거 내가 기억해 둔다.", mapOf("predict" to e.predict))
-        e.done == true -> Say("exp.result.same", "그래도 해 봤잖아. 오늘 한 번 더 해 보자.")
-        else -> Say("exp.result.not", "못 했냐? 그럼 오늘은 반만 하자.")
+            "'${e.predict}'고 했잖아. 근데 아니었지. 이건 내가 기억해 둘게.", mapOf("predict" to e.predict))
+        e.done == true -> Say("exp.result.same", "그래도 해 봤잖아. 오늘 한 번 더 하자.")
+        else -> Say("exp.result.not", "안 했네. 오늘은 반만 하자. 저녁에 내가 볼게.")
     }
 
     /** 같은 종류 실험을 해 보고 생각보다 괜찮았던 적이 있으면 그걸 증거로 */
     fun proofLine(exps: List<Experiment>, group: String): Say? {
         val e = exps.filter { it.group == group && it.done == true && it.better == true }.maxByOrNull { it.date } ?: return null
-        return Say("cbt.proof", "지난번에 '${e.task}' 해 봤을 때도 괜찮았잖아. 그거 기억하고 그냥 하자.", mapOf("task" to e.task))
+        return Say("cbt.proof", "지난번에 '${e.task}' 해 봤을 때도 괜찮았잖아. 그거 생각하고 그냥 하자.", mapOf("task" to e.task))
     }
 
     /** 결과를 아직 안 들은 지난 실험 (3일 안) */

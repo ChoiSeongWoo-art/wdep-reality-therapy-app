@@ -81,6 +81,7 @@ object SpiritData {
         val cbt: CbtRead? = null,
         val life: Say? = null,
         val lateLastNight: Boolean = false,
+        val lateRun: Int = 0,   // 어젯밤부터 거꾸로 며칠 내리 늦게 잤는지
     )
 
     /** 최근 14일을 다시 계산해 장부에 더하고 (줄지는 않음), 전체 힘을 돌려준다 */
@@ -99,7 +100,8 @@ object SpiritData {
         // 전날 밤(목표 취침 시각 뒤) 폰을 30분 넘게 썼는지
         val late = days.map { d -> (s.usage(d.date.minusDays(1))?.bedAfter ?: 0) >= 30 }
         val life = Cbt.lifeLine(written.map { Cbt.thoughts(it.notes).isNotEmpty() }, late)
-        return Snapshot(days[0], days[1], total, gained, people, days, cbt, life, late[0])
+        val run = late.takeWhile { it }.size
+        return Snapshot(days[0], days[1], total, gained, people, days, cbt, life, late[0], run)
     }
 }
 

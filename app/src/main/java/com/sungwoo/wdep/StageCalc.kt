@@ -41,6 +41,8 @@ data class StageInput(
     val homework: Homework? = null,
     val read: CbtRead? = null,
     val script: Script = Script(),
+    val missed: PlanBlock? = null,     // 어제 하기로 하고 안 한 칸
+    val firstToday: PlanBlock? = null, // 오늘 첫 칸
 )
 
 /** 지난 얘기에 남는 정령의 말 한 줄 */
@@ -62,7 +64,8 @@ object StageCalc {
         val lines = i.dayLines
         // 1. 첫마디, 2. 밥, 3. 나머지 하루 얘기
         lines.firstOrNull()?.let { out += Beat(BeatKind.LINE, it) }
-        i.meal?.let { out += Beat(BeatKind.MEAL, MealCalc.line(it, i.mealAgain), listOf("사진 찍기", "이따가"), meal = it) }
+        i.meal?.let { out += Beat(BeatKind.MEAL, MealCalc.line(it, i.mealAgain),
+            if (i.mealAgain) listOf("사진 찍기", "먹고 올게") else listOf("사진 찍기", "이따가"), meal = it) }
         lines.drop(1).forEach { out += Beat(BeatKind.LINE, it) }
 
         // 4. 어제 한 실험 결과 묻기
@@ -75,25 +78,27 @@ object StageCalc {
             if (hw.over(i.today)) out += Beat(BeatKind.HW_END, HomeworkCalc.result(hw), listOf("다음 버릇 잡기"))
             else if (!hw.answered(i.today)) out += Beat(BeatKind.HW_ASK, HomeworkCalc.ask(hw, i.today), listOf("했어", "못 했어"))
         }
-        // 6. 오늘 할 일
+        // 6. 어제 하기로 한 걸 안 했으면 먼저 짚는다
+        i.missed?.let { out += Beat(BeatKind.LINE, missedLine(it, i.firstToday)) }
+        // 7. 오늘 할 일
         when {
             i.studyOpen != null -> {
                 val m = Duration.between(i.studyOpen, i.now).toMinutes().toInt().coerceAtLeast(0)
-                out += Beat(BeatKind.STUDY_OPEN, Say("stage.study.open", "공부 중이잖아. ${HabitCalc.minText(m)}째다. 끝나면 눌러.",
+                out += Beat(BeatKind.STUDY_OPEN, Say("stage.study.open", "공부 중이네. ${HabitCalc.minText(m)}째야. 끝나면 눌러.",
                     mapOf("min" to m.toString())), listOf("다 했어"))
             }
             i.planNow != null -> out += Beat(BeatKind.PLAN_NOW,
-                Say("stage.plan.now", "지금 ${i.planNow.label.ifBlank { "공부" }} 할 시간이거든? 폰 엎어 놓고 시작하자.",
+                Say("stage.plan.now", "지금 ${i.planNow.label.ifBlank { "공부" }} 할 시간이야. 폰 엎어 놓고 시작하자.",
                     mapOf("plan" to i.planNow.label)), listOf("시작"), block = i.planNow)
             !i.hasSubjects && i.plansToday == 0 -> out += Beat(BeatKind.PLAN_NONE,
-                Say("stage.plan.nosubject", "과목부터 넣어 줘. 시험 날이랑 범위 알려 주면 오늘 할 일은 내가 알아서 짠다."), listOf("과목 넣기"))
+                Say("stage.plan.nosubject", "과목부터 넣어 줘. 시험 날이랑 범위 알려 주면 오늘 할 일은 내가 짤게."), listOf("과목 넣기"))
             i.made != null -> out += Beat(BeatKind.LINE, i.made)
             i.nextPlan != null -> out += Beat(BeatKind.LINE, Say("stage.plan.next",
-                "다음은 ${UsageCalc.clock(i.nextPlan.from)} ${i.nextPlan.label}. 그 전에 딴 데 빠지지 마.", mapOf("plan" to i.nextPlan.label)))
+                "다음은 ${UsageCalc.clock(i.nextPlan.from)} ${i.nextPlan.label}. 그 전에 딴 데 빠지지 말고.", mapOf("plan" to i.nextPlan.label)))
         }
         // 7. 생각 따지기: 오늘 할 실험
         val active = i.experiments.firstOrNull { it.date == i.today && it.done == null }
-        if (active != null) out += Beat(BeatKind.LINE, Say("stage.exp.active", "오늘 '${active.task}' 하기로 했지? 내일 물어볼 거다.", mapOf("task" to active.task)))
+        if (active != null) out += Beat(BeatKind.LINE, Say("stage.exp.active", "오늘 '${active.task}' 하기로 했지? 내일 물어볼게.", mapOf("task" to active.task)))
         else if (i.expPlan != null && out.none { it.kind == BeatKind.EXP_ASK })
             out += Beat(BeatKind.EXP_OFFER, i.expPlan.say, listOf("해 볼게"), plan = i.expPlan)
         // 8. 일주일 숙제 권하기
@@ -113,35 +118,44 @@ object StageCalc {
         return out
     }
 
-    val END = Say("stage.end", "할 말은 다 했다. 이제 네 할 거 하자.")
+    /** 어제 약속한 칸을 안 했을 때: 따지지 않고, 오늘 시간을 정해 준다 */
+    fun missedLine(b: PlanBlock, first: PlanBlock?): Say {
+        val v = mapOf("plan" to b.label, "clock" to UsageCalc.clock(b.from))
+        return if (first != null) Say("stage.missed.firm",
+            "어제 ${UsageCalc.clock(b.from)}에 ${b.label} 한다고 했지? 안 했어. 오늘은 ${UsageCalc.clock(first.from)}부터 하자. 내가 볼게.",
+            v + ("first" to UsageCalc.clock(first.from)))
+        else Say("stage.missed.firm.free", "어제 ${UsageCalc.clock(b.from)}에 ${b.label} 한다고 했지? 안 했어. 오늘은 시간 정해서 하자. 내가 볼게.", v)
+    }
+
+    val END = Say("stage.end", "할 말은 다 했어. 이제 할 거 하자.")
 
     fun dayWord(d: LocalDate, today: LocalDate) = when (today.toEpochDay() - d.toEpochDay()) {
         0L -> "오늘"; 1L -> "어제"; 2L -> "그저께"; else -> "${d.monthValue}월 ${d.dayOfMonth}일에"
     }
 
     fun expAsk(e: Experiment, today: LocalDate) = Say("stage.exp.ask",
-        "${dayWord(e.date, today)} '${e.task}' 해 보기로 했잖아. 해 봤냐?", mapOf("task" to e.task))
+        "${dayWord(e.date, today)} '${e.task}' 해 보기로 했잖아. 해 봤어?", mapOf("task" to e.task))
 
-    fun expHow(e: Experiment) = Say("stage.exp.how", "'${e.predict}'고 했었지? 실제로 해 보니까 어땠는데?", mapOf("predict" to e.predict))
+    fun expHow(e: Experiment) = Say("stage.exp.how", "'${e.predict}'고 했었지? 해 보니까 어땠어?", mapOf("predict" to e.predict))
 
     fun ownAsk() = Say("stage.script.own", "그럼 네가 보기엔 뭔데? '내 인생은 이럴 거다' 하고 한 줄로 말해 봐.")
 
     fun decideAsk(old: String) = Say("stage.script.decide",
         "지금까지는 '$old'였잖아. 이제 새로 정하자. 남이 정해 준 거 말고 네가 정한 걸로.", mapOf("old" to old))
 
-    fun decided(d: String) = Say("stage.script.done", "'$d'. 네가 정한 거다. 옛날 각본 또 나오면 내가 이거 들이밀 거거든?", mapOf("decision" to d))
+    fun decided(d: String) = Say("stage.script.done", "'$d'. 네가 정한 거야. 옛날 각본 또 나오면 이거 꺼내 줄게.", mapOf("decision" to d))
 
     fun homeworkAsk() = Say("stage.hw.write", "이 버릇 나오면 그 자리에서 뭐 할 건지 짧게 말해 봐.")
 
-    fun homeworkSet(plan: String) = Say("stage.hw.set", "좋아, '$plan'. 일주일 동안 매일 물어볼 거다.", mapOf("plan" to plan))
+    fun homeworkSet(plan: String) = Say("stage.hw.set", "좋아, '$plan'. 일주일 동안 매일 물어볼게.", mapOf("plan" to plan))
 
-    fun talkOpen() = Say("stage.talk.open", "뭔데? 말해 봐.")
+    fun talkOpen() = Say("stage.talk.open", "응, 말해 봐.")
 
     /** 말 걸기로 적은 글에 바로 하는 대답 */
     fun talkBack(text: String, late: Boolean = false): Say =
         Cbt.challenge(text, null)
             ?: Cbt.feeling(text)?.let { (f, strong) -> Cbt.feelingLine(f, strong, late) }
-            ?: Say("stage.talk.ok", "알았어, 적어 놨다. 나중에 이걸로 또 얘기하자.")
+            ?: Say("stage.talk.ok", "알았어. 적어 둘게. 나중에 이걸로 또 얘기하자.")
 
     /** 지난 얘기에 넣을 때: 같은 날 같은 말은 한 번만 */
     fun log(l: List<SpokenLine>, add: SpokenLine, keep: Int = 500): List<SpokenLine> {

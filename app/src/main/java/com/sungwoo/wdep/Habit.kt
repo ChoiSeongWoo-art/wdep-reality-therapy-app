@@ -110,19 +110,29 @@ object HabitCalc {
 
     /** 지금 대신 할 일 하나 (시간대와 오늘 한 일을 보고 정령이 정해 준다) */
     fun instead(now: LocalDateTime, studyMinToday: Int, stepsToday: Int): Say = when {
-        now.hour >= 23 || now.hour < 5 -> Say("habit.do.sleep", "폰 충전기에 꽂아 놓고 그냥 눕자. 내일 아침에 봐도 안 늦거든?")
-        now.hour in 9..22 && studyMinToday < 240 -> Say("habit.do.study", "공부 앱 켜고 25분만 하자. 다 하고 나서 보면 아무도 뭐라 안 하잖아.")
-        stepsToday < 3000 -> Say("habit.do.walk", "밖에 나가서 5분만 걷고 와. 하루 종일 앉아만 있었잖아.")
-        else -> Say("habit.do.water", "물 한 잔 마시고 기지개나 한 번 켜. 그거면 된다.")
+        now.hour >= 23 || now.hour < 5 -> Say("habit.do.sleep", "충전기에 꽂아 두고 누워. 내일 아침에 봐도 안 늦어.")
+        now.hour in 9..22 && studyMinToday < 240 -> Say("habit.do.study", "공부 앱 켜고 25분만 하자. 보는 건 그다음에.")
+        stepsToday < 3000 -> Say("habit.do.walk", "밖에 5분만 걷고 와. 오늘 거의 앉아만 있었잖아.")
+        else -> Say("habit.do.water", "물 한 잔 마시고 기지개 한 번 켜.")
+    }
+
+    /** 같은 일이 또 되풀이될 때: 화내지 않고, 할 일을 정해 주고, 흥정하지 않는다 */
+    fun firm(now: LocalDateTime, studyMinToday: Int, stepsToday: Int): Say = when {
+        now.hour >= 23 || now.hour < 5 -> Say("habit.firm.night", "오빠, 폰 이리 줘. 아침에 돌려줄게. 지금 누워.")
+        now.hour in 9..22 && studyMinToday < 240 -> Say("habit.firm.study", "오빠, 폰 이리 줘. 30분 뒤에 돌려줄게. 그동안 공부 25분 해.")
+        stepsToday < 3000 -> Say("habit.firm.walk", "오빠, 폰 이리 줘. 30분 뒤에 돌려줄게. 그동안 밖에 좀 걷고 와.")
+        else -> Say("habit.firm.other", "오빠, 폰 이리 줘. 30분 뒤에 돌려줄게. 그동안 할 거 하나 끝내.")
     }
 
     /**
-     * 정령이 폰 화면 위에 나타나서 하는 말. 툭툭 던지는 여동생 말투로, 주도권은 정령이 쥔다.
-     * 오빠가 적은 말을 되받아치고, 그날 기록을 근거로 들이밀고, 대신 할 일을 하나 정해 준다.
+     * 정령이 폰 화면 위에 나타나서 하는 말. 차분한 여동생 말투로 짧게.
+     * 오빠가 적은 말을 되받아치고, 그날 기록을 근거로 들고, 대신 할 일을 하나 정해 준다.
      */
     fun message(now: LocalDateTime, app: String, minutesNow: Int, p: HeavyPattern?, note: Note?,
-                studyMinToday: Int = 0, stepsToday: Int = 0, sit: SituationCtx? = null): List<Say> {
-        val out = mutableListOf(Say("habit.open", "야, $app ${minutesNow}분째거든? 이제 내려놓자.",
+                studyMinToday: Int = 0, stepsToday: Int = 0, sit: SituationCtx? = null, nudgedToday: Int = 0): List<Say> {
+        // 오늘 이미 한 번 말했는데 또 오래 보면, 길게 말하지 않고 단호하게 한 줄로 끝낸다
+        if (nudgedToday > 0) return listOf(firm(now, studyMinToday, stepsToday))
+        val out = mutableListOf(Say("habit.open", "$app ${minutesNow}분째야. 이제 내려놓자.",
             mapOf("app" to app, "min" to "$minutesNow")))
         if (note != null) {
             val m = Duration.between(note.time, now).toMinutes()
@@ -130,18 +140,18 @@ object HabitCalc {
             val where = Situation.of(note, sit)
             val vars = buildMap { put("q", q); put("ago", ago(m)); put("app", app); if (where.isNotEmpty()) put("place", where.trim()) }
             out += Say("habit.note" + if (where.isNotEmpty()) ".place" else "",
-                "${ago(m)} 전에 $where${quoteRago(q)} 적어 놓고 지금 이거 보고 있잖아.", vars)
-            val ev = if (studyMinToday >= 10) "오늘 공부도 ${minText(studyMinToday)} 했거든?" else null
+                "${ago(m)} 전에 $where${quoteRago(q)} 적었지. 그러고 계속 이거 보고 있었어.", vars)
+            val ev = if (studyMinToday >= 10) "오늘 공부도 ${minText(studyMinToday)} 했잖아." else null
             out += Cbt.challenge(note.text, ev)
-                ?: Say("habit.note.plain", "그 기분 ${eulReul(app)} 본다고 안 풀리는 거 너도 알잖아.", mapOf("app" to app))
+                ?: Say("habit.note.plain", "그 기분, ${eulReul(app)} 본다고 안 풀려. 너도 알잖아.", mapOf("app" to app))
         }
         if (p != null) {
-            out += Say("habit.pattern", "지난 ${p.outOf}일 중에 ${p.days}일이나 이 시간에 ${eulReul(p.app)} 붙잡고 있었더라? 오늘은 여기서 끊자.",
+            out += Say("habit.pattern", "요즘 이 시간마다 ${eulReul(p.app)} 붙잡고 있어. ${p.outOf}일 중에 ${p.days}일. 오늘은 여기서 끊자.",
                 mapOf("outOf" to "${p.outOf}", "days" to "${p.days}", "app" to p.app))
         }
         out += instead(now, studyMinToday, stepsToday)
         if (studyMinToday >= 10 && note == null) out += Say("habit.keep",
-            "오늘 공부 ${minText(studyMinToday)} 해 놓고 이걸로 날릴 거냐? 아깝잖아.", mapOf("study" to minText(studyMinToday)))
+            "오늘 공부 ${minText(studyMinToday)} 했잖아. 그 흐름 여기서 끊지 말자.", mapOf("study" to minText(studyMinToday)))
         return out
     }
 }
@@ -166,7 +176,9 @@ object HabitWatch {
             if (used < PlannerCalc.NUDGE_MIN) return
             val all = s.studyAll(now)
             val done = plans.count { it.date == block.date && PlannerCalc.result(it, all, now).state == PlanResult.State.DONE }
-            val lines = Voice.apply(PlannerCalc.nudge(now, block, label, used, PlannerCalc.studiedIn(block, all, now), done), s.voiceFixes())
+            val again = s.nudges(Usage.sheetToday()).count { o ->
+                runCatching { !LocalDateTime.parse(o.getString("at")).isBefore(block.from) }.getOrDefault(false) }
+            val lines = Voice.apply(PlannerCalc.nudge(now, block, label, used, PlannerCalc.studiedIn(block, all, now), done, again), s.voiceFixes())
             s.lastNudgeAt = nowMs
             s.addNudge(now, label, used, true)
             ctx.startActivity(
@@ -191,7 +203,8 @@ object HabitWatch {
             if (b.isAfter(a)) Duration.between(a, b).toMinutes().toInt() else 0
         } + (s.usage(today)?.study?.sum() ?: 0)
         val steps = s.move(today)?.steps?.sum() ?: 0
-        val lines = Voice.apply(HabitCalc.message(now, label, min, match, note, study, steps, s.situation(today)), s.voiceFixes())
+        val nudgedToday = s.nudges(today).size
+        val lines = Voice.apply(HabitCalc.message(now, label, min, match, note, study, steps, s.situation(today), nudgedToday), s.voiceFixes())
         s.addNudge(now, label, min, match != null)
         ctx.startActivity(
             Intent(ctx, HabitNudgeActivity::class.java)
@@ -279,7 +292,8 @@ internal fun HabitNudgeScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) {
                 Text(if (plan) "알았어, 지금 공부할게" else "알았어, 그만할게", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
-            TextButton(onClick = onNoticed, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+            // 단호하게 말한 때는 흥정할 버튼을 안 보인다
+            if (lines.none { ".firm" in it.key }) TextButton(onClick = onNoticed, modifier = Modifier.fillMaxWidth().height(50.dp)) {
                 Text(if (plan) "5분만 더 하고 할게" else "알았어, 조금만 더", fontSize = 15.sp, color = TextMid)
             }
         }

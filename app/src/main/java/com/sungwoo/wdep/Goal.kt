@@ -59,12 +59,12 @@ object GoalCheck {
                 else -> "${who} 일 말고 내 할 일 하나 25분 하기"
             }
             return Step(Miss.CONTROLLED, Say("goal.others",
-                "${HabitCalc.eunNeun(who)} 네가 어떻게 못 하잖아. 네가 할 수 있는 걸로 바꾸자. '$fix' 어때?", mapOf("who" to who, "fix" to fix)), fix)
+                "${HabitCalc.eunNeun(who)} 네가 어쩔 수 없잖아. 네가 할 수 있는 걸로 바꾸자. '$fix' 어때?", mapOf("who" to who, "fix" to fix)), fix)
         }
         SOMEDAY.find(g)?.let { m ->
             val fix = tidy(g.replace(m.value, "오늘"))
             return Step(Miss.IMMEDIATE, Say("goal.someday",
-                "'${m.value}'는 계속 미뤄지거든. 오늘로 당겨 보자. '$fix' 어때?", mapOf("when" to m.value, "fix" to fix)), fix)
+                "'${m.value}'는 계속 밀려. 오늘로 당기자. '$fix'.", mapOf("when" to m.value, "fix" to fix)), fix)
         }
         HUGE.find(g)?.let { m ->
             val small = when {
@@ -77,27 +77,27 @@ object GoalCheck {
             }
             val fix = tidy(g.replace(m.value, small))
             return Step(Miss.ATTAINABLE, Say("goal.huge",
-                "'${m.value}'는 첫날에 무너져. 하루에 되는 만큼으로 줄이자. '$fix' 어때?", mapOf("big" to m.value, "fix" to fix)), fix)
+                "'${m.value}'는 첫날에 무너져. 하루에 되는 만큼으로 줄이자. '$fix'면 돼.", mapOf("big" to m.value, "fix" to fix)), fix)
         }
         val parts = g.split(Regex(",|그리고|하고 나서|이랑|\\+")).map { it.trim() }.filter { it.isNotBlank() }
         if (parts.size >= 3 || g.length > 70) {
             val fix = parts.firstOrNull()?.take(40) ?: g.take(40)
-            return Step(Miss.SIMPLE, Say("goal.many", "한꺼번에 너무 많아. 제일 먼저 할 거 하나만 하자. '$fix'부터.", mapOf("fix" to fix)), fix)
+            return Step(Miss.SIMPLE, Say("goal.many", "한꺼번에 너무 많아. 제일 먼저 할 거 하나만. '$fix'부터.", mapOf("fix" to fix)), fix)
         }
         if (!AMOUNT.containsMatchIn(g)) {
             val w = words(g).firstOrNull { it in VAGUE }
             val fix = concrete(g, kind, hint)
             return Step(Miss.MEASURABLE, Say("goal.vague",
-                (if (w != null) "'$w'만 있으면 했는지 안 했는지 모르잖아." else "이러면 했는지 안 했는지 모르잖아.") + " 얼마나 할지 넣자. '$fix' 어때?",
+                (if (w != null) "'$w'만 있으면 했는지 안 했는지 모르잖아." else "이러면 했는지 안 했는지 모르잖아.") + " 얼마나 할지 넣자. '$fix'로 하자.",
                 buildMap { if (w != null) put("word", w); put("fix", fix) }), fix)
         }
         if (kind == Kind.FREE && !WHEN.containsMatchIn(g)) {
             val fix = "오늘 ${hint.at}에 $g"
-            return Step(Miss.IMMEDIATE, Say("goal.when", "언제 할 건데? 시간을 박아 두자. '$fix' 어때?", mapOf("fix" to fix)), fix)
+            return Step(Miss.IMMEDIATE, Say("goal.when", "언제 할 건데? 시간을 정해 두자. '$fix' 어때?", mapOf("fix" to fix)), fix)
         }
         if (kind == Kind.HABIT && !WHEN.containsMatchIn(g)) {
             val fix = "그 생각 나오면 그 자리에서 $g"
-            return Step(Miss.IMMEDIATE, Say("goal.trigger", "언제 하는지가 없잖아. 그 생각 나오는 순간으로 하자. '$fix' 어때?", mapOf("fix" to fix)), fix)
+            return Step(Miss.IMMEDIATE, Say("goal.trigger", "언제 하는지가 빠졌어. 그 생각 나오는 순간으로 하자. '$fix'.", mapOf("fix" to fix)), fix)
         }
         return null
     }
@@ -171,24 +171,25 @@ object HomeworkCalc {
         .maxByOrNull { it.value.size }?.let { it.key to it.value.size }
 
     fun offer(d: Distortion, n: Int, quote: String?): Say = Say("homework.offer",
-        "너 요즘 ${d.habit} ${n}번 나왔거든?${if (quote != null) " '$quote' 이런 거." else ""} 일주일만 이거 하나 같이 잡자. 이 버릇 나올 때 뭐 할지 정해 보자.",
+        "요즘 ${d.habit} ${n}번 나왔어.${if (quote != null) " '$quote' 이런 거." else ""} 일주일만 이거 하나 같이 잡자. 이 버릇 나올 때 뭐 할지 정하자.",
         buildMap { put("habit", d.habit); put("n", n.toString()); if (quote != null) put("quote", quote) })
 
     fun ask(h: Homework, today: LocalDate): Say {
         val day = (today.toEpochDay() - h.start.toEpochDay() + 1).toInt()
-        return Say("homework.ask", "${day}일째다. '${h.plan}' 오늘 했냐?", mapOf("day" to day.toString(), "plan" to h.plan))
+        return Say("homework.ask", "${day}일째야. '${h.plan}' 오늘 했어?", mapOf("day" to day.toString(), "plan" to h.plan))
     }
 
     fun answered(h: Homework, today: LocalDate): Say = if (today in h.done)
-        Say("homework.done", "봤다. 일주일 중에 ${h.done.size}번째. 내일도 물어볼 거다.", mapOf("n" to h.done.size.toString()))
-    else Say("homework.missed", "못 했으면 내일 하면 되지. 버릇이 한 번에 바뀌겠냐. 내일 또 물어본다.")
+        Say("homework.done", "했네. 일주일 중에 ${h.done.size}번째. 내일도 물어볼게.", mapOf("n" to h.done.size.toString()))
+    else if (today.minusDays(1) in h.missed) Say("homework.missed.firm", "어제도 못 했잖아. 오늘은 자기 전에 하자. 내가 볼게.")
+    else Say("homework.missed", "못 했구나. 내일은 하자. 내가 또 물어볼게.")
 
     fun result(h: Homework): Say = when {
         h.done.size >= 5 -> Say("homework.end.good",
-            "일주일 끝. 7번 중에 ${h.done.size}번 했잖아. 이제 ${h.habit} 나와도 네가 먼저 잡는다. 다음 거 가자.", mapOf("n" to h.done.size.toString()))
+            "일주일 끝. 7번 중에 ${h.done.size}번 했잖아. 이제 ${h.habit} 나와도 네가 먼저 잡을 거야. 다음 거 가자.", mapOf("n" to h.done.size.toString()))
         h.done.size >= 2 -> Say("homework.end.some",
-            "일주일 끝. 7번 중에 ${h.done.size}번. 0번은 아니잖아? 한 바퀴만 더 돌리면 붙는다.", mapOf("n" to h.done.size.toString()))
+            "일주일 끝. 7번 중에 ${h.done.size}번. 0번은 아니잖아. 한 바퀴만 더 돌리면 붙어.", mapOf("n" to h.done.size.toString()))
         else -> Say("homework.end.low",
-            "일주일 끝. ${h.done.size}번밖에 못 했네. 숙제가 너무 컸던 거지. 더 작게 다시 짜 보자.", mapOf("n" to h.done.size.toString()))
+            "일주일 끝. ${h.done.size}번밖에 못 했네. 숙제가 너무 컸던 거야. 더 작게 다시 짜자.", mapOf("n" to h.done.size.toString()))
     }
 }
