@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// 고정 서명 키 정보. keystore.properties 는 내 컴퓨터에만 두고 저장소에는 올리지 않는다 (.gitignore)
+val keyProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
@@ -12,15 +20,24 @@ android {
         applicationId = "com.sungwoo.wdep"
         minSdk = 33
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // 개인 설치용: 디버그 키로 서명
-            signingConfig = signingConfigs.getByName("debug")
+            // keystore.properties 가 있으면 고정 키로, 없으면 이 컴퓨터의 디버그 키로 서명
+            signingConfig = if (keyProps.isNotEmpty()) {
+                signingConfigs.create("release") {
+                    storeFile = rootProject.file(keyProps.getProperty("storeFile"))
+                    storePassword = keyProps.getProperty("storePassword")
+                    keyAlias = keyProps.getProperty("keyAlias")
+                    keyPassword = keyProps.getProperty("keyPassword")
+                }
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
     compileOptions {

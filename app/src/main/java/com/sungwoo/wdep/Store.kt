@@ -181,4 +181,66 @@ class Store(ctx: Context) {
         val a = JSONArray(); records().filter { it.id != id }.sortedBy { it.id }.forEach { a.put(it.toJson()) }
         p.edit().putString("records", a.toString()).apply()
     }
+
+    // ---------- 쓰던 점검 (저장하기 전까지 임시로 보관) ----------
+    var draft: JSONObject
+        get() = runCatching { JSONObject(p.getString("draft", "{}")!!) }.getOrDefault(JSONObject())
+        set(v) = p.edit().putString("draft", v.toString()).apply()
+
+    fun clearDraft() = p.edit().remove("draft").apply()
+
+    // ---------- 백업 파일 ----------
+    /** 이 앱에 저장된 모든 기록과 설정을 JSON 글로 만든다 */
+    fun exportJson(): String {
+        val data = JSONObject()
+        p.all.forEach { (k, v) ->
+            val item = when (v) {
+                is String -> JSONObject().put("t", "s").put("v", v)
+                is Int -> JSONObject().put("t", "i").put("v", v)
+                is Long -> JSONObject().put("t", "l").put("v", v)
+                is Boolean -> JSONObject().put("t", "b").put("v", v)
+                is Float -> JSONObject().put("t", "f").put("v", v.toDouble())
+                is Set<*> -> JSONObject().put("t", "set").put("v", JSONArray(v.map { it.toString() }))
+                else -> null
+            }
+            if (item != null) data.put(k, item)
+        }
+        return JSONObject()
+            .put("app", BACKUP_APP).put("backupVersion", 1)
+            .put("exportedAt", LocalDateTime.now().withNano(0).toString())
+            .put("data", data)
+            .toString(2)
+    }
+
+    /** 백업 파일 내용으로 지금 저장된 것을 모두 바꾼다. 되살린 기록 수를 돌려준다. 형식이 틀리면 아무것도 바꾸지 않고 예외를 던진다. */
+    fun importJson(text: String): Int {
+        val o = JSONObject(text)
+        require(o.optString("app") == BACKUP_APP) { "이 앱에서 만든 백업 파일이 아니에요" }
+        val data = o.getJSONObject("data")
+        // 먼저 전부 읽어 보고, 문제가 없을 때만 바꾼다
+        val ops = mutableListOf<(SharedPreferences.Editor) -> Unit>()
+        data.keys().forEach { k ->
+            val x = data.getJSONObject(k)
+            when (x.getString("t")) {
+                "s" -> { val v = x.getString("v"); ops.add { e -> e.putString(k, v) } }
+                "i" -> { val v = x.getInt("v"); ops.add { e -> e.putInt(k, v) } }
+                "l" -> { val v = x.getLong("v"); ops.add { e -> e.putLong(k, v) } }
+                "b" -> { val v = x.getBoolean("v"); ops.add { e -> e.putBoolean(k, v) } }
+                "f" -> { val v = x.getDouble("v").toFloat(); ops.add { e -> e.putFloat(k, v) } }
+                "set" -> { val v = x.getJSONArray("v").strings().toSet(); ops.add { e -> e.putStringSet(k, v) } }
+                else -> throw IllegalArgumentException("알 수 없는 항목: $k")
+            }
+        }
+        val e = p.edit().clear()
+        ops.forEach { it(e) }
+        e.commit()
+        return records().size
+    }
+
+    companion object {
+        const val BACKUP_APP = "com.sungwoo.wdep"
+    }
 }
+
+/** JSON 배열을 글자 목록으로 바꾼다 (없으면 빈 목록) */
+fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { getString(it) }

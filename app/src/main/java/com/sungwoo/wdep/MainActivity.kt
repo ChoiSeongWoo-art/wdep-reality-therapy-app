@@ -45,6 +45,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 private val MD = DateTimeFormatter.ofPattern("M/d")
@@ -104,17 +106,37 @@ private fun MainScreen(tick: Int) {
 private fun WdepTab() {
     val ctx = LocalContext.current
     val store = remember { Store(ctx) }
-    var want by remember { mutableStateOf("") }
-    var needs by remember { mutableStateOf(setOf<String>()) }
-    var doing by remember { mutableStateOf("") }
-    var thinking by remember { mutableStateOf("") }
-    var feeling by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
-    var evalChoice by remember { mutableStateOf("") }
-    var evalReason by remember { mutableStateOf("") }
-    var plan by remember { mutableStateOf("") }
-    var planWhen by remember { mutableStateOf("") }
-    var samic by remember { mutableStateOf(setOf<Int>()) }
+    // 저장하기 전까지 쓰던 답은 휴대폰에 임시로 보관한다 (탭을 옮기거나 앱이 닫혀도 남음)
+    val d0 = remember { store.draft }
+    var want by remember { mutableStateOf(d0.optString("want")) }
+    var needs by remember { mutableStateOf(d0.optJSONArray("needs").strings().toSet()) }
+    var doing by remember { mutableStateOf(d0.optString("doing")) }
+    var thinking by remember { mutableStateOf(d0.optString("thinking")) }
+    var feeling by remember { mutableStateOf(d0.optString("feeling")) }
+    var body by remember { mutableStateOf(d0.optString("body")) }
+    var evalChoice by remember { mutableStateOf(d0.optString("evalChoice")) }
+    var evalReason by remember { mutableStateOf(d0.optString("evalReason")) }
+    var plan by remember { mutableStateOf(d0.optString("plan")) }
+    var planWhen by remember { mutableStateOf(d0.optString("planWhen")) }
+    var samic by remember { mutableStateOf(d0.optJSONArray("samic").strings().mapNotNull { it.toIntOrNull() }.toSet()) }
+    var confirmClear by remember { mutableStateOf(false) }
+    val hasDraft = listOf(want, doing, thinking, feeling, body, evalChoice, evalReason, plan, planWhen).any { it.isNotBlank() } ||
+        needs.isNotEmpty() || samic.isNotEmpty()
+
+    LaunchedEffect(want, needs, doing, thinking, feeling, body, evalChoice, evalReason, plan, planWhen, samic) {
+        store.draft = JSONObject()
+            .put("want", want).put("needs", JSONArray(needs.toList())).put("doing", doing)
+            .put("thinking", thinking).put("feeling", feeling).put("body", body)
+            .put("evalChoice", evalChoice).put("evalReason", evalReason)
+            .put("plan", plan).put("planWhen", planWhen)
+            .put("samic", JSONArray(samic.map { it.toString() }))
+    }
+
+    fun clearAll() {
+        want = ""; needs = emptySet(); doing = ""; thinking = ""; feeling = ""; body = ""
+        evalChoice = ""; evalReason = ""; plan = ""; planWhen = ""; samic = emptySet()
+        store.clearDraft()
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -122,6 +144,12 @@ private fun WdepTab() {
     ) {
         Text("오늘 점검", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text("위에서부터 순서대로 답해 보세요. 막히거나 확인받고 싶으면 단계마다 'Claude에게 물어보기'를 누르세요.", color = Color.Gray)
+        if (hasDraft) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("쓰던 내용은 저장하기 전까지 남아 있어요.", fontSize = 13.sp, color = Color.Gray, modifier = Modifier.weight(1f))
+                TextButton(onClick = { confirmClear = true }) { Text("지우고 새로 쓰기", color = Warn, fontSize = 13.sp) }
+            }
+        }
         val draft = {
             AskClaude.Draft(
                 want, NEEDS.filter { it in needs }, doing, thinking, feeling, body,
@@ -185,14 +213,23 @@ private fun WdepTab() {
                             plan.trim(), planWhen.trim(), ""
                         )
                     )
-                    want = ""; needs = emptySet(); doing = ""; thinking = ""; feeling = ""; body = ""
-                    evalChoice = ""; evalReason = ""; plan = ""; planWhen = ""; samic = emptySet()
+                    clearAll()
                     Toast.makeText(ctx, "저장했어요. '기록' 탭에서 볼 수 있어요.", Toast.LENGTH_SHORT).show()
                 }
             },
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) { Text("저장하기", fontSize = 17.sp) }
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("쓰던 내용을 지울까요?") },
+            text = { Text("저장하지 않은 답이 모두 지워져요.") },
+            confirmButton = { TextButton(onClick = { clearAll(); confirmClear = false }) { Text("지우기", color = Warn) } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("취소") } }
+        )
     }
 }
 
@@ -256,6 +293,7 @@ private fun RecordsTab() {
         contentPadding = PaddingValues(vertical = 16.dp)
     ) {
         item { Text("기록", fontSize = 26.sp, fontWeight = FontWeight.Bold) }
+        item { KeptSummary(records) }
         items(records, key = { it.id }) { r ->
             var open by remember { mutableStateOf(false) }
             Card(Modifier.fillMaxWidth().clickable { open = !open }) {
@@ -298,6 +336,29 @@ private fun RecordsTab() {
     }
 }
 
+/** 최근 7일 동안 저장한 계획을 몇 개 지켰는지 */
+@Composable
+private fun KeptSummary(records: List<WdepRecord>) {
+    val since = LocalDateTime.now().minusDays(7)
+    val recent = records.filter { r ->
+        runCatching { LocalDateTime.parse(r.createdAt) }.getOrNull()?.isAfter(since) == true
+    }
+    val kept = recent.count { it.kept == "지켰어요" }
+    val missed = recent.count { it.kept == "못 지켰어요" }
+    val unmarked = recent.size - kept - missed
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE6EFE4))) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("최근 7일", color = Color.Gray, fontSize = 13.sp)
+            if (recent.isEmpty()) {
+                Text("최근 7일 동안 저장한 계획이 없어요.")
+            } else {
+                Text("계획 ${recent.size}개 중 ${kept}개 지켰어요", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("못 지킴 ${missed}개 · 아직 표시 안 함 ${unmarked}개", fontSize = 13.sp, color = Color.DarkGray)
+            }
+        }
+    }
+}
+
 // ───────────────────────── 설정 ─────────────────────────
 
 private data class AppItem(val pkg: String, val label: String)
@@ -321,6 +382,23 @@ private fun SettingsTab(tick: Int) {
     val locked = enforce && store.inWindow()
 
     val notiLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    var pendingImport by remember { mutableStateOf<String?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val ok = runCatching {
+            ctx.contentResolver.openOutputStream(uri)!!.use { it.write(store.exportJson().toByteArray()) }
+        }.isSuccess
+        Toast.makeText(ctx, if (ok) "백업 파일을 만들었어요." else "백업 파일을 만들지 못했어요.", Toast.LENGTH_LONG).show()
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val text = runCatching {
+            ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
+        }.getOrNull()
+        if (text == null) Toast.makeText(ctx, "파일을 읽지 못했어요.", Toast.LENGTH_LONG).show()
+        else pendingImport = text
+    }
 
     fun apply() {
         store.bedtime = bed; store.waketime = wake; store.repeatMinutes = repeat
@@ -392,7 +470,42 @@ private fun SettingsTab(tick: Int) {
             ctx.startActivity(Intent(ctx, BedtimeActivity::class.java).putExtra("preview", true))
         }) { Text("취침 점검 화면 미리 보기") }
         Text("기상 시각까지는 설정을 바꿀 수 없지만, 휴대폰 설정에서 접근성을 끄거나 앱을 지우는 건 막지 않아요.", fontSize = 12.sp, color = Color.Gray)
+
+        Text("기록 백업", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        Text(
+            "앱을 지우거나 휴대폰을 바꾸면 기록이 사라져요. 백업 파일을 만들어 두면 나중에 그대로 불러올 수 있어요. 수면 그래프 중 헬스 커넥트 기록은 헬스 커넥트에 남아 있어서 따로 백업하지 않아요.",
+            fontSize = 13.sp, color = Color.Gray
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { exportLauncher.launch("WDEP 백업 ${LocalDate.now()}.json") }) { Text("백업 파일 만들기") }
+            OutlinedButton(enabled = !locked, onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) {
+                Text("백업 불러오기")
+            }
+        }
         Spacer(Modifier.height(24.dp))
+    }
+
+    pendingImport?.let { text ->
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text("백업을 불러올까요?") },
+            text = { Text("지금 앱에 있는 기록과 설정이 모두 백업 파일 내용으로 바뀌어요.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingImport = null
+                    val n = runCatching { store.importJson(text) }
+                    n.onSuccess { count ->
+                        bed = store.bedtime; wake = store.waketime; repeat = store.repeatMinutes
+                        enforce = store.enforce; blocked = store.blockedApps
+                        Bedtime.scheduleNext(ctx)
+                        Toast.makeText(ctx, "불러왔어요. 점검 기록 ${count}개", Toast.LENGTH_LONG).show()
+                    }.onFailure { e ->
+                        Toast.makeText(ctx, "불러오지 못했어요: ${e.message ?: "파일 형식이 달라요"}", Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("불러오기", color = Warn) }
+            },
+            dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("취소") } }
+        )
     }
 
     if (showApps) AppPicker(blocked, onDismiss = { showApps = false }) { blocked = it; apply() }
