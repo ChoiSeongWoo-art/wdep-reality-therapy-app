@@ -189,10 +189,37 @@ class BlockerService : AccessibilityService() {
     private var lastPkg = ""
     private var lastAt = 0L
 
+    /** 지금 앞에 있는 앱 (오래 쓰는 습관 알림에 씀) */
+    private var fgPkg = ""
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            val pm = getSystemService(android.os.PowerManager::class.java)
+            val pkg = fgPkg
+            if (pm.isInteractive && pkg.isNotEmpty()) {
+                Thread { runCatching { HabitWatch.check(this@BlockerService, pkg) } }.start()
+            }
+            handler.postDelayed(this, 2 * 60_000L)
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        handler.removeCallbacks(tick)
+        handler.postDelayed(tick, 60_000L)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(tick)
+        super.onDestroy()
+    }
+
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         if (e?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) return
+        // 키보드와 상태 표시줄은 '앞에 있는 앱'으로 치지 않는다
+        if (pkg != "com.android.systemui" && !pkg.contains("inputmethod") && !pkg.contains("honeyboard")) fgPkg = pkg
         val s = Store(this)
         if (!s.enforce || !s.inWindow() || pkg !in s.blockedApps) return
         val now = SystemClock.elapsedRealtime()

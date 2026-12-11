@@ -80,6 +80,14 @@ object Usage {
 
     fun labelOf(ctx: Context, pkg: String): String = label(ctx, pkg)
 
+    /** 지난 [minutes]분 동안 그 앱을 화면에 띄워 둔 분 */
+    fun recentMinutes(ctx: Context, pkg: String, minutes: Int): Int {
+        val now = System.currentTimeMillis()
+        val from = now - minutes * 60_000L
+        val segs = UsageCalc.segments(events(ctx, from - 3 * 3_600_000L, now), now).filter { it.pkg == pkg }
+        return (UsageCalc.clip(segs, from, now).sumOf { it.end - it.start } / 60_000L).toInt()
+    }
+
     private fun label(ctx: Context, pkg: String): String = labels.getOrPut(pkg) {
         try {
             val pm = ctx.packageManager

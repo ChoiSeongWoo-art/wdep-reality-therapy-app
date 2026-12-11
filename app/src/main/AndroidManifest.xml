@@ -76,6 +76,14 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- 폰을 오래 쓰는 습관 상황에서 띄우는 화면 -->
+        <activity
+            android:name=".HabitNudgeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.sungwoo.wdep.nudge" />
+
         <!-- 갤럭시 워치 앱에서 오는 기록 -->
         <service
             android:name=".WatchListener"

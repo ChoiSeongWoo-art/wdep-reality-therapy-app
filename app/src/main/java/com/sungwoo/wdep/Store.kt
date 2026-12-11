@@ -97,6 +97,56 @@ class Store(ctx: Context) {
     /** 오늘 밤 '지금 잘게요'를 눌렀는지 */
     fun sleptTonight(): Boolean = p.getString("sleptKey", "") == nightKey().toString()
 
+    // ---------- 폰을 오래 쓰는 상황 알림과 훈습 ----------
+    /** 습관 상황에서 문구 띄우기 */
+    var habitNudge: Boolean
+        get() = p.getBoolean("habitNudge", true)
+        set(v) = p.edit().putBoolean("habitNudge", v).apply()
+
+    /** 문구에서 부를 이름 (밖에서 보듯 "성우는 …") */
+    var callName: String
+        get() = p.getString("callName", "성우") ?: "성우"
+        set(v) = p.edit().putString("callName", v.trim()).apply()
+
+    var lastNudgeAt: Long
+        get() = p.getLong("lastNudgeAt", 0L)
+        set(v) = p.edit().putLong("lastNudgeAt", v).apply()
+
+    /** 문구를 띄운 기록 (분석에 씀). 60일만 남김 */
+    fun addNudge(at: LocalDateTime, app: String, min: Int, habit: Boolean) {
+        val a = runCatching { JSONArray(p.getString("nudges", "[]")!!) }.getOrDefault(JSONArray())
+        val keep = LocalDateTime.now().minusDays(60)
+        val out = JSONArray()
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            if (runCatching { LocalDateTime.parse(o.getString("at")).isAfter(keep) }.getOrDefault(false)) out.put(o)
+        }
+        out.put(JSONObject().put("at", at.withNano(0).toString()).put("app", app).put("min", min).put("habit", habit))
+        p.edit().putString("nudges", out.toString()).apply()
+    }
+
+    fun nudges(date: LocalDate): List<JSONObject> {
+        val a = runCatching { JSONArray(p.getString("nudges", "[]")!!) }.getOrDefault(JSONArray())
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+            .filter { o -> runCatching { UsageCalc.sheetDate(LocalDateTime.parse(o.getString("at"))) == date }.getOrDefault(false) }
+    }
+
+    /** 훈습: 그 상황을 알아차린 횟수와 다르게 해 본(멈춘) 횟수, 날마다 */
+    fun addWorkThrough(noticed: Boolean, changed: Boolean = false, date: LocalDate = Usage.sheetToday()) {
+        val all = runCatching { JSONObject(p.getString("workThrough", "{}")!!) }.getOrDefault(JSONObject())
+        val o = all.optJSONObject(date.toString()) ?: JSONObject()
+        if (noticed) o.put("noticed", o.optInt("noticed") + 1)
+        if (changed) o.put("changed", o.optInt("changed") + 1)
+        all.put(date.toString(), o)
+        p.edit().putString("workThrough", all.toString()).apply()
+    }
+
+    /** (알아차림, 멈춤) */
+    fun workThrough(date: LocalDate): Pair<Int, Int> {
+        val o = runCatching { JSONObject(p.getString("workThrough", "{}")!!) }.getOrDefault(JSONObject()).optJSONObject(date.toString())
+        return (o?.optInt("noticed") ?: 0) to (o?.optInt("changed") ?: 0)
+    }
+
     /** '지금 잘게요'를 누른 마지막 밤 (워치에 알려 줌) */
     val sleptKey: String get() = p.getString("sleptKey", "") ?: ""
 

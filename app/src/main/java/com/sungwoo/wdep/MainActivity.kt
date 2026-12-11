@@ -519,7 +519,7 @@ private fun SettingsTab(tick: Int) {
                     Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${ctx.packageName}"))
                 )
             }
-            PermRow("앱 막기 (접근성)", a11yOn(ctx)) {
+            PermRow("앱 막기와 오래 쓰기 알림 (접근성)", a11yOn(ctx)) {
                 ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
             PermRow("사용 정보 접근 (활동 기록 자동 채우기)", Usage.hasAccess(ctx)) { Usage.openSettings(ctx) }
@@ -534,6 +534,8 @@ private fun SettingsTab(tick: Int) {
             ctx.startActivity(Intent(ctx, BedtimeActivity::class.java).putExtra("preview", true))
         }) { Text("취침 점검 화면 미리 보기") }
         Text("기상 시각까지는 설정을 바꿀 수 없지만, 휴대폰 설정에서 접근성을 끄거나 앱을 지우는 건 막지 않아요.", fontSize = 12.sp, color = Color.Gray)
+
+        HabitSection(tick)
 
         PlaceSection(tick)
 
