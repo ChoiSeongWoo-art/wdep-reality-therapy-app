@@ -158,6 +158,13 @@ object UsageCalc {
     /** 활동-기분기록지의 첫 칸 시각 (오전 6시) */
     const val SHEET_START_HOUR = 6
 
+    /** 그 시각이 속한 기록지 날짜 (오전 6시 전이면 전날) */
+    fun sheetDate(t: java.time.LocalDateTime): java.time.LocalDate =
+        if (t.hour < SHEET_START_HOUR) t.toLocalDate().minusDays(1) else t.toLocalDate()
+
+    /** 그 시각이 들어가는 시간 칸 번호 (0 = 오전 6-7시) */
+    fun slotOf(t: java.time.LocalDateTime): Int = (t.hour - SHEET_START_HOUR + 24) % 24
+
     /** 칸 번호(0~23)를 기록지 시간 표시로: 0 → "오전 6-7", 6 → "오후 12-1", 18 → "오전 12-1" */
     fun slotLabel(slot: Int): String {
         val h = (SHEET_START_HOUR + slot) % 24

@@ -59,11 +59,16 @@ object AskClaude {
         }
     }
 
-    fun send(ctx: Context, step: String, d: Draft) {
-        val text = buildPrompt(step, d)
+    fun send(ctx: Context, step: String, d: Draft) = share(ctx, "WDEP 점검", buildPrompt(step, d))
+
+    /**
+     * 글을 Claude 앱의 입력창으로 넘긴다. 보내기는 사용자가 직접 누른다 (자동으로 보내지 않음).
+     * Claude 앱이 없으면 복사해 두고 공유할 앱을 고르게 한다.
+     */
+    fun share(ctx: Context, label: String, text: String) {
         // 혹시 앱으로 안 넘어가도 붙여 넣을 수 있게 복사해 둔다
         ctx.getSystemService(ClipboardManager::class.java)
-            .setPrimaryClip(ClipData.newPlainText("WDEP 점검", text))
+            .setPrimaryClip(ClipData.newPlainText(label, text))
         val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         try {
             ctx.startActivity(Intent(share).setPackage(CLAUDE_PKG).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

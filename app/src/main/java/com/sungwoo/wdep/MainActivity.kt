@@ -535,6 +535,8 @@ private fun SettingsTab(tick: Int) {
         }) { Text("취침 점검 화면 미리 보기") }
         Text("기상 시각까지는 설정을 바꿀 수 없지만, 휴대폰 설정에서 접근성을 끄거나 앱을 지우는 건 막지 않아요.", fontSize = 12.sp, color = Color.Gray)
 
+        DriveSection(tick)
+
         Text("기록 백업", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         Text(
             "앱을 지우거나 휴대폰을 바꾸면 기록이 사라져요. 백업 파일을 만들어 두면 나중에 그대로 불러올 수 있어요. 수면 그래프 중 헬스 커넥트 기록은 헬스 커넥트에 남아 있어서 따로 백업하지 않아요.",

@@ -1,6 +1,8 @@
 package com.sungwoo.wdep
 
 import android.app.TimePickerDialog
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.health.connect.client.PermissionController
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -51,14 +53,20 @@ fun ActivityTab(tick: Int) {
     var ver by remember { mutableIntStateOf(0) }
     var sleeps by remember { mutableStateOf<List<Seg>>(emptyList()) }
     var sleepReady by remember { mutableStateOf(true) }
-    LaunchedEffect(tick) {
+    var heartReady by remember { mutableStateOf(true) }
+    var heartAsk by remember { mutableIntStateOf(0) }
+    val heartLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
+        heartAsk++
+    }
+    LaunchedEffect(tick, heartAsk) {
         access = Usage.hasAccess(ctx)
         if (access) {
             withContext(Dispatchers.IO) { runCatching { Usage.snapshot(ctx) } }
             ver++
         }
         // 갤럭시 워치 → 삼성 헬스 → 헬스 커넥트로 들어온 수면 기록 (수면 탭과 같은 방법으로 읽음)
-        val ready = SleepRepo.state(ctx, SleepRepo.granted(ctx)) == HcState.READY
+        val granted = SleepRepo.granted(ctx)
+        val ready = SleepRepo.state(ctx, granted) == HcState.READY
         sleepReady = ready
         sleeps = withContext(Dispatchers.IO) {
             runCatching {
@@ -68,6 +76,17 @@ fun ActivityTab(tick: Int) {
                 }
             }.getOrDefault(emptyList())
         }
+        // 밤에 드라이브로 올릴 때 헬스 커넥트를 못 읽을 수 있어서 남겨 둔다
+        if (sleeps.isNotEmpty()) withContext(Dispatchers.IO) { store.sleepCache = sleeps }
+        // 워치 심박: 최근 8일을 읽어 휴대폰 안에 남겨 둔다 (기록지는 남겨 둔 것을 보여 줌)
+        heartReady = granted == null || HeartRepo.ready(granted)
+        if (granted != null && HeartRepo.ready(granted)) {
+            withContext(Dispatchers.IO) {
+                val today = Usage.sheetToday()
+                runCatching { HeartRepo.load(ctx, (7 downTo 0).map { today.minusDays(it.toLong()) }) }
+            }
+        }
+        ver++
     }
 
     val today = remember(tick) { Usage.sheetToday() }
@@ -80,6 +99,9 @@ fun ActivityTab(tick: Int) {
             Text("무슨 활동을 했고 그때 어떤 기분이었는지 적어요. 칸을 누르면 고칠 수 있어요. 옆으로 밀면 다른 날이에요.", fontSize = 13.sp, color = Color.Gray)
             if (!access) UsageBanner { Usage.openSettings(ctx) }
             if (!sleepReady) Text("잠든 시각과 일어난 시각을 워치 기록으로 채우려면 '수면' 탭에서 '수면 기록 읽기 허용'을 눌러 주세요.", fontSize = 12.sp, color = Warn)
+            if (!heartReady) TextButton(onClick = { heartLauncher.launch(HEART_PERMS) }, contentPadding = PaddingValues(0.dp)) {
+                Text("워치 심박을 기록지에 넣으려면 여기를 눌러 '심박수' 읽기를 허용해 주세요.", fontSize = 12.sp, color = Warn)
+            }
         }
         HorizontalPager(state = pager, modifier = Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
             val date = today.minusDays((DAYS_BACK - 1 - page).toLong())
@@ -98,7 +120,7 @@ private fun UsageBanner(onOpen: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D6))) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("활동 칸을 폰 사용 기록으로 자동으로 채우려면 '사용 정보 접근'을 켜 주세요.", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text("목록에서 '현실치료 WDEP'를 찾아 켜면 돼요. 어떤 앱을 언제 얼마나 썼는지만 읽고, 앱 안의 내용은 읽지 않아요. 기록은 휴대폰 밖으로 보내지 않아요.", fontSize = 12.sp, color = Color.DarkGray)
+            Text("목록에서 '현실치료 WDEP'를 찾아 켜면 돼요. 어떤 앱을 언제 얼마나 썼는지만 읽고, 앱 안의 내용은 읽지 않아요. 설정에서 드라이브 보내기를 켜지 않으면 기록은 휴대폰 밖으로 나가지 않아요.", fontSize = 12.sp, color = Color.DarkGray)
             TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) { Text("사용 정보 접근 켜러 가기") }
         }
     }
@@ -109,11 +131,21 @@ private fun DaySheet(
     date: LocalDate, today: LocalDate, store: Store, ver: Int, sleeps: List<Seg>,
     onPrev: () -> Unit, onNext: () -> Unit, canPrev: Boolean, canNext: Boolean,
 ) {
+    val ctx = LocalContext.current
     var edits by remember { mutableIntStateOf(0) }
     val usage = remember(date, ver) { store.usage(date) }
+    val heart = remember(date, ver) { store.heart(date) }
     val entries = remember(date, edits) { store.moodDay(date) }
+    val notes = remember(date, edits) { store.notes(date) }
     val studies = remember(date, edits, ver) { store.studyAll() }
     var editing by remember { mutableStateOf<Int?>(null) }
+    // 기록하기 화면: 고칠 메모와 새 메모인지
+    var noteOpen by remember { mutableStateOf<Pair<Note, Boolean>?>(null) }
+    fun newNote() {
+        val t = LocalTime.now().withSecond(0).withNano(0)
+        val at = if (t.hour < UsageCalc.SHEET_START_HOUR) date.plusDays(1).atTime(t) else date.atTime(t)
+        noteOpen = Note(System.currentTimeMillis(), at, "") to true
+    }
     val nowSlot = if (date == today) ((LocalTime.now().hour - UsageCalc.SHEET_START_HOUR + 24) % 24) else 24
 
     LazyColumn(
@@ -132,18 +164,26 @@ private fun DaySheet(
                 }
                 TextButton(onClick = onNext, enabled = canNext) { Text("▶") }
             }
+            Button(
+                onClick = { newNote() },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(48.dp),
+            ) { Text("+ 기록하기", fontSize = 16.sp) }
             StudyCard(date, today, store, edits) { edits++ }
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 HeaderCell("시간", Modifier.width(70.dp))
                 HeaderCell("활동", Modifier.weight(1.4f))
-                HeaderCell("기분(강도)", Modifier.weight(1f))
+                HeaderCell("기분(선택)", Modifier.weight(1f))
             }
         }
         items(24) { slot ->
             val e = entries[slot]
             val auto = if (e?.act.isNullOrBlank()) UsageCalc.autoFor(usage, sleeps, date, slot, studies) else null
             val hour = (UsageCalc.SHEET_START_HOUR + slot) % 24
+            val slotNotes = notes.filter { UsageCalc.slotOf(it.time) == slot }
             SlotRow(
+                notes = slotNotes.map { "✎ ${UsageCalc.clock(it.time)} ${it.text.replace('\n', ' ')}" },
+                heart = HeartCalc.heartText(heart, slot),
+                stress = HeartCalc.stressText(heart, slot),
                 label = UsageCalc.slotLabel(slot),
                 act = e?.act?.takeIf { it.isNotBlank() } ?: auto ?: "",
                 isAuto = auto != null,
@@ -161,10 +201,21 @@ private fun DaySheet(
                 Box(Modifier.size(14.dp).background(StudyFill))
                 Text(" 공부 앱(열품타) 자동 기록", fontSize = 12.sp, color = Color.Gray)
             }
+            if (heart != null) Text(
+                "♥ 72/98 = 그 시간 워치 심박 평균/최고. ↑ 표시는 평소 안정 심박(${heart.baseline})보다 ${HeartCalc.HIGH_BY} 넘게 높았던 시간이고, HRV가 있으면 HRV를 보여 줘요. " +
+                    "삼성 헬스 스트레스 점수는 다른 앱으로 넘어오지 않아서 이렇게 대신 보여 줘요. 스트레스 점수와 같지 않고, 운동해도 높아져요.",
+                fontSize = 12.sp, color = Color.Gray
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("시간 칸이 남색", fontSize = 12.sp, color = Color(0xFF3B4A6B), fontWeight = FontWeight.Bold)
                 Text(" = 취침 시간", fontSize = 12.sp, color = Color.Gray)
             }
+        }
+        item {
+            OutlinedButton(
+                onClick = { AskClaude.share(ctx, "활동기록", Record.askText(DriveSync.dayText(store, date, sleeps))) },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+            ) { Text("이날 기록 Claude에게 보내기") }
         }
         item {
             if (date.dayOfWeek == DayOfWeek.SUNDAY) WeekReview(date, store)
@@ -181,8 +232,19 @@ private fun DaySheet(
             title = "${nightLabel(date)} ${UsageCalc.slotLabel(slot)}시",
             auto = UsageCalc.autoFor(usage, sleeps, date, slot, studies),
             start = e ?: SlotEntry("", "", -1),
+            notes = notes.filter { UsageCalc.slotOf(it.time) == slot },
+            onEditNote = { n -> editing = null; noteOpen = n to false },
             onDismiss = { editing = null },
             onSave = { store.saveSlot(date, slot, it); edits++; editing = null },
+        )
+    }
+
+    noteOpen?.let { (n, isNew) ->
+        NoteScreen(
+            start = n, isNew = isNew,
+            onDismiss = { noteOpen = null },
+            onSave = { store.saveNote(it); edits++; noteOpen = null },
+            onDelete = { store.deleteNote(n.id); edits++; noteOpen = null },
         )
     }
 }
@@ -202,6 +264,7 @@ private fun HeaderCell(text: String, modifier: Modifier) {
 private fun SlotRow(
     label: String, act: String, isAuto: Boolean, isStudy: Boolean, mood: String,
     bedtime: Boolean, future: Boolean, onClick: () -> Unit,
+    notes: List<String> = emptyList(), heart: String? = null, stress: String? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 44.dp)
@@ -209,23 +272,33 @@ private fun SlotRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.width(70.dp).fillMaxHeight().background(if (bedtime) Color(0xFF3B4A6B) else Color(0xFFF2EFE8)), contentAlignment = Alignment.Center) {
-            Text(label, fontSize = 12.sp, color = if (bedtime) Color.White else Color.DarkGray, textAlign = TextAlign.Center)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(label, fontSize = 12.sp, color = if (bedtime) Color.White else Color.DarkGray, textAlign = TextAlign.Center)
+                if (heart != null) Text("♥$heart", fontSize = 10.sp, color = if (bedtime) Color.White else Warn)
+                if (stress != null) Text(
+                    if (stress.startsWith("HRV")) stress else "↑" + stress.substringAfter("+"),
+                    fontSize = 10.sp, color = if (bedtime) Color.White else Warn
+                )
+            }
         }
         Box(
             Modifier.weight(1.4f).fillMaxHeight().padding(start = 1.dp)
                 .background(if (isStudy) StudyFill else if (isAuto) AutoFill else MyFill).padding(6.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            Text(
-                act.ifEmpty { if (future) "" else "+" },
-                fontSize = 13.sp, color = if (act.isEmpty()) Color.LightGray else Ink
-            )
+            Column {
+                if (act.isNotEmpty() || notes.isEmpty()) Text(
+                    act.ifEmpty { if (future) "" else "+" },
+                    fontSize = 13.sp, color = if (act.isEmpty()) Color.LightGray else Ink
+                )
+                notes.forEach { Text(it, fontSize = 12.sp, color = Accent, maxLines = 2) }
+            }
         }
         Box(
             Modifier.weight(1f).fillMaxHeight().padding(start = 1.dp).background(MyFill).padding(6.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            Text(mood.ifEmpty { if (future) "" else "+" }, fontSize = 13.sp, color = if (mood.isEmpty()) Color.LightGray else Ink)
+            Text(mood, fontSize = 13.sp, color = Ink)
         }
     }
 }
@@ -235,6 +308,7 @@ private fun SlotRow(
 private fun SlotDialog(
     title: String, auto: String?, start: SlotEntry,
     onDismiss: () -> Unit, onSave: (SlotEntry) -> Unit,
+    notes: List<Note> = emptyList(), onEditNote: (Note) -> Unit = {},
 ) {
     var act by remember { mutableStateOf(start.act.ifBlank { auto ?: "" }) }
     var mood by remember { mutableStateOf(start.mood) }
@@ -250,9 +324,18 @@ private fun SlotDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (auto != null) Text("자동 기록: $auto", fontSize = 12.sp, color = Accent)
+                notes.forEach { n ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "✎ ${UsageCalc.clock(n.time)}" + (if (n.place.isNotBlank()) " ${n.place}" else "") + "\n${n.text}",
+                            fontSize = 13.sp, modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { onEditNote(n) }) { Text("고치기", fontSize = 12.sp) }
+                    }
+                }
                 OutlinedTextField(
                     value = mood, onValueChange = { mood = it },
-                    label = { Text("기분") }, placeholder = { Text("예: 막막한") },
+                    label = { Text("기분 (안 적어도 돼요)") }, placeholder = { Text("예: 막막한") },
                     modifier = Modifier.fillMaxWidth()
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

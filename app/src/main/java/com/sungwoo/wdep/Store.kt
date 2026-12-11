@@ -281,11 +281,80 @@ class Store(ctx: Context) {
     fun saveSlot(date: LocalDate, slot: Int, e: SlotEntry) {
         val all = moodAll()
         val day = all.optJSONObject(date.toString()) ?: JSONObject()
-        if (e.act.isBlank() && e.mood.isBlank()) day.remove(slot.toString())
+        if (e.isEmpty()) day.remove(slot.toString())
         else day.put(slot.toString(), JSONObject().put("act", e.act.trim()).put("mood", e.mood.trim()).put("level", e.level))
         if (day.length() == 0) all.remove(date.toString()) else all.put(date.toString(), day)
         p.edit().putString("moodLog", all.toString()).apply()
     }
+
+    // ---------- '기록하기' 메모 (그 순간의 상황과 감정). 사진과 위치 이름도 휴대폰 안에만 저장 ----------
+    fun notes(): List<Note> {
+        val a = runCatching { JSONArray(p.getString("notes", "[]")!!) }.getOrDefault(JSONArray())
+        return (0 until a.length()).mapNotNull { runCatching { Note.from(a.getJSONObject(it)) }.getOrNull() }
+    }
+
+    /** 그 기록지 날(오전 6시 ~ 다음 날 오전 6시)의 메모, 시각 순서 */
+    fun notes(date: LocalDate): List<Note> =
+        notes().filter { UsageCalc.sheetDate(it.time) == date }.sortedBy { it.time }
+
+    /** 같은 id가 있으면 고치고, 없으면 더한다 */
+    fun saveNote(n: Note) {
+        val a = JSONArray()
+        (notes().filter { it.id != n.id } + n).sortedBy { it.time }.forEach { a.put(it.toJson()) }
+        p.edit().putString("notes", a.toString()).apply()
+    }
+
+    fun deleteNote(id: Long) {
+        val a = JSONArray()
+        notes().filter { it.id != id }.forEach { a.put(it.toJson()) }
+        p.edit().putString("notes", a.toString()).apply()
+    }
+
+    // ---------- 워치 심박 (칸마다 평균·최고, HRV). 휴대폰 안에 남겨 두고 드라이브 파일에도 씀 ----------
+    private fun heartAll(): JSONObject = runCatching { JSONObject(p.getString("heart", "{}")!!) }.getOrDefault(JSONObject())
+
+    fun heart(date: LocalDate): HeartDay? =
+        heartAll().optJSONObject(date.toString())?.let { runCatching { HeartDay.from(it) }.getOrNull() }
+
+    fun saveHeart(h: HeartDay) {
+        val all = heartAll()
+        all.put(h.date, h.toJson())
+        val cut = LocalDate.now().minusDays(60).toString()
+        all.keys().asSequence().toList().filter { it < cut }.forEach { all.remove(it) }
+        p.edit().putString("heart", all.toString()).apply()
+    }
+
+    // ---------- 구글 드라이브로 매일 기록 보내기 ----------
+    var driveEnabled: Boolean
+        get() = p.getBoolean("driveEnabled", false)
+        set(v) = p.edit().putBoolean("driveEnabled", v).apply()
+    var driveStatus: String
+        get() = p.getString("driveStatus", "") ?: ""
+        set(v) = p.edit().putString("driveStatus", v).apply()
+    /** 마지막으로 올린 기록지 날짜 */
+    var driveLastDate: LocalDate?
+        get() = p.getString("driveLastDate", null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        set(v) = if (v == null) p.edit().remove("driveLastDate").apply() else p.edit().putString("driveLastDate", v.toString()).apply()
+    var driveFolderId: String?
+        get() = p.getString("driveFolderId", null)
+        set(v) = if (v == null) p.edit().remove("driveFolderId").apply() else p.edit().putString("driveFolderId", v).apply()
+
+    /** 화면에서 읽은 수면 기록을 남겨 둔다 (밤에 몰래 올릴 때 헬스 커넥트를 못 읽으면 이것을 씀) */
+    var sleepCache: List<Seg>
+        get() {
+            val a = runCatching { JSONArray(p.getString("sleepCache", "[]")!!) }.getOrDefault(JSONArray())
+            return (0 until a.length()).mapNotNull { i ->
+                runCatching {
+                    val o = a.getJSONObject(i)
+                    Seg(LocalDateTime.parse(o.getString("start")), LocalDateTime.parse(o.getString("end")))
+                }.getOrNull()
+            }
+        }
+        set(v) {
+            val a = JSONArray()
+            v.forEach { a.put(JSONObject().put("start", it.start.withNano(0).toString()).put("end", it.end.withNano(0).toString())) }
+            p.edit().putString("sleepCache", a.toString()).apply()
+        }
 
     /** 주간 검토 답 (weekKey = 그 주 월요일 날짜) */
     fun review(weekKey: LocalDate): List<String> {
@@ -369,7 +438,33 @@ class Store(ctx: Context) {
 fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { getString(it) }
 
 /** 기록지 한 칸. act가 비어 있으면 폰 사용 기록으로 자동으로 채운다. level -1 = 강도 안 적음 */
-data class SlotEntry(val act: String, val mood: String, val level: Int)
+data class SlotEntry(val act: String, val mood: String, val level: Int) {
+    fun isEmpty() = act.isBlank() && mood.isBlank()
+}
+
+/**
+ * '기록하기'로 남긴 그 순간의 글. 저장하면 그 시각의 시간 칸에 들어간다.
+ * 감정·생각·관계로 나누는 건 AI가 하므로 사용자는 글만 자유롭게 쓴다.
+ * place = 동네 이름 (좌표는 저장하지 않음), photo = 앱 안에 복사해 둔 사진 파일 이름 ("" = 없음)
+ */
+data class Note(
+    val id: Long,
+    val time: LocalDateTime,
+    val text: String,
+    val place: String = "",
+    val photo: String = "",
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id).put("time", time.withNano(0).toString()).put("text", text)
+        .put("place", place).put("photo", photo)
+
+    companion object {
+        fun from(o: JSONObject) = Note(
+            o.getLong("id"), LocalDateTime.parse(o.getString("time")), o.optString("text"),
+            o.optString("place"), o.optString("photo"),
+        )
+    }
+}
 
 /** 워크북 '지난주 활동기록지 검토' 질문 */
 val REVIEW_QUESTIONS = listOf(

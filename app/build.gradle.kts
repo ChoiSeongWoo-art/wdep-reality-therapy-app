@@ -20,8 +20,8 @@ android {
         applicationId = "com.sungwoo.wdep"
         minSdk = 33
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.8"
+        versionCode = 10
+        versionName = "1.9"
     }
 
     buildTypes {
@@ -59,6 +59,9 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.health.connect:connect-client:1.1.0")
+    // 구글 드라이브로 매일 기록 보내기 (구글 로그인 + 매일 아침 작업)
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     testImplementation("junit:junit:4.13.2")
     // 안드로이드의 org.json 은 단위 테스트에서 비어 있어서, 테스트에만 실제 라이브러리를 넣는다
     testImplementation("org.json:json:20240303")
