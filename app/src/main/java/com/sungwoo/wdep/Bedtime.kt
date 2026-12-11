@@ -98,11 +98,14 @@ class BedtimeReceiver : BroadcastReceiver() {
         if (s.enforce && s.inWindow() && !s.sleptTonight()) Bedtime.showCheck(ctx)
         else Bedtime.clearNotification(ctx)
         Bedtime.scheduleNext(ctx)
+        // 폰은 자세한 사용 기록을 며칠만 남기므로, 알림이 울릴 때마다 활동 기록을 휴대폰 안에 옮겨 둔다
+        Usage.snapshotLater(ctx)
     }
 }
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         Bedtime.scheduleNext(ctx)
+        Usage.snapshotLater(ctx)
     }
 }

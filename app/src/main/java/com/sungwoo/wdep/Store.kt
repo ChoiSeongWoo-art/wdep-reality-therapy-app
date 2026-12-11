@@ -195,6 +195,111 @@ class Store(ctx: Context) {
         p.edit().putString("records", a.toString()).apply()
     }
 
+    // ---------- 활동 기록 (폰 사용 시간, 휴대폰 안에만 저장) ----------
+    private fun usageAll(): JSONObject = runCatching { JSONObject(p.getString("usage", "{}")!!) }.getOrDefault(JSONObject())
+
+    fun usage(date: LocalDate): DaySummary? =
+        usageAll().optJSONObject(date.toString())?.let { runCatching { DaySummary.from(it) }.getOrNull() }
+
+    fun saveUsage(s: DaySummary) {
+        val all = usageAll()
+        all.put(s.date, s.toJson())
+        // 60일보다 오래된 기록은 지운다
+        val cut = LocalDate.now().minusDays(60).toString()
+        all.keys().asSequence().toList().filter { it < cut }.forEach { all.remove(it) }
+        p.edit().putString("usage", all.toString()).apply()
+    }
+
+    /** 설정에서 고른 공부 앱. 한 번도 고르지 않았으면 null (그때는 열품타를 이름으로 찾음) */
+    var studyApps: Set<String>?
+        get() = if (p.contains("studyApps")) p.getStringSet("studyApps", emptySet()) else null
+        set(v) = if (v == null) p.edit().remove("studyApps").apply() else p.edit().putStringSet("studyApps", v).apply()
+
+    // ---------- 공부 시간 (기록지에서 직접 넣은 시작·끝 시각). 휴대폰 안에만 저장 ----------
+    fun studySessions(): List<Seg> {
+        val a = runCatching { JSONArray(p.getString("studySessions", "[]")!!) }.getOrDefault(JSONArray())
+        return List(a.length()) { i ->
+            val o = a.getJSONObject(i)
+            Seg(LocalDateTime.parse(o.getString("start")), LocalDateTime.parse(o.getString("end")))
+        }
+    }
+
+    fun addStudySession(start: LocalDateTime, end: LocalDateTime) {
+        if (!end.isAfter(start)) return
+        val keep = LocalDateTime.now().minusDays(60)
+        val a = JSONArray()
+        (studySessions() + Seg(start.withNano(0), end.withNano(0))).filter { it.end.isAfter(keep) }
+            .sortedBy { it.start }
+            .forEach { a.put(JSONObject().put("start", it.start.toString()).put("end", it.end.toString())) }
+        p.edit().putString("studySessions", a.toString()).apply()
+    }
+
+    fun removeStudySession(s: Seg) {
+        val a = JSONArray()
+        studySessions().filter { it != s }
+            .forEach { a.put(JSONObject().put("start", it.start.toString()).put("end", it.end.toString())) }
+        p.edit().putString("studySessions", a.toString()).apply()
+    }
+
+    /** 지금 진행 중인 공부의 시작 시각 ('공부 시작' 버튼). key = "manual" */
+    fun studyOpen(key: String): LocalDateTime? =
+        p.getString("studyOpen_$key", null)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+
+    fun setStudyOpen(key: String, t: LocalDateTime?) {
+        if (t == null) p.edit().remove("studyOpen_$key").apply()
+        else p.edit().putString("studyOpen_$key", t.withNano(0).toString()).apply()
+    }
+
+    /** 끝난 공부 + 지금 진행 중인 공부(지금까지) */
+    fun studyAll(now: LocalDateTime = LocalDateTime.now()): List<Seg> =
+        studySessions() + listOf("manual").mapNotNull { k -> studyOpen(k)?.takeIf { now.isAfter(it) }?.let { Seg(it, now) } }
+
+    /** 그날 하루 공부 시간을 분으로 직접 적은 값 (시각을 모를 때). 없으면 null */
+    fun dailyStudy(date: LocalDate): Int? {
+        val o = runCatching { JSONObject(p.getString("dailyStudy", "{}")!!) }.getOrDefault(JSONObject())
+        return if (o.has(date.toString())) o.optInt(date.toString()) else null
+    }
+
+    fun setDailyStudy(date: LocalDate, min: Int?) {
+        val o = runCatching { JSONObject(p.getString("dailyStudy", "{}")!!) }.getOrDefault(JSONObject())
+        if (min == null) o.remove(date.toString()) else o.put(date.toString(), min)
+        p.edit().putString("dailyStudy", o.toString()).apply()
+    }
+
+    // ---------- 활동-기분기록지 (칸마다 직접 적은 활동과 기분) ----------
+    private fun moodAll(): JSONObject = runCatching { JSONObject(p.getString("moodLog", "{}")!!) }.getOrDefault(JSONObject())
+
+    fun moodDay(date: LocalDate): Map<Int, SlotEntry> {
+        val o = moodAll().optJSONObject(date.toString()) ?: return emptyMap()
+        return o.keys().asSequence().mapNotNull { k ->
+            val e = o.optJSONObject(k) ?: return@mapNotNull null
+            k.toIntOrNull()?.let { it to SlotEntry(e.optString("act"), e.optString("mood"), e.optInt("level", -1)) }
+        }.toMap()
+    }
+
+    /** 칸 하나를 저장한다. 활동과 기분이 모두 비면 그 칸을 지운다 (활동은 다시 자동으로 채워짐) */
+    fun saveSlot(date: LocalDate, slot: Int, e: SlotEntry) {
+        val all = moodAll()
+        val day = all.optJSONObject(date.toString()) ?: JSONObject()
+        if (e.act.isBlank() && e.mood.isBlank()) day.remove(slot.toString())
+        else day.put(slot.toString(), JSONObject().put("act", e.act.trim()).put("mood", e.mood.trim()).put("level", e.level))
+        if (day.length() == 0) all.remove(date.toString()) else all.put(date.toString(), day)
+        p.edit().putString("moodLog", all.toString()).apply()
+    }
+
+    /** 주간 검토 답 (weekKey = 그 주 월요일 날짜) */
+    fun review(weekKey: LocalDate): List<String> {
+        val a = runCatching { JSONObject(p.getString("weekReview", "{}")!!) }.getOrDefault(JSONObject())
+            .optJSONArray(weekKey.toString())
+        return List(REVIEW_QUESTIONS.size) { a?.optString(it, "") ?: "" }
+    }
+
+    fun saveReview(weekKey: LocalDate, answers: List<String>) {
+        val o = runCatching { JSONObject(p.getString("weekReview", "{}")!!) }.getOrDefault(JSONObject())
+        o.put(weekKey.toString(), JSONArray(answers))
+        p.edit().putString("weekReview", o.toString()).apply()
+    }
+
     // ---------- 쓰던 점검 (저장하기 전까지 임시로 보관) ----------
     var draft: JSONObject
         get() = runCatching { JSONObject(p.getString("draft", "{}")!!) }.getOrDefault(JSONObject())
@@ -262,3 +367,17 @@ class Store(ctx: Context) {
 
 /** JSON 배열을 글자 목록으로 바꾼다 (없으면 빈 목록) */
 fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { getString(it) }
+
+/** 기록지 한 칸. act가 비어 있으면 폰 사용 기록으로 자동으로 채운다. level -1 = 강도 안 적음 */
+data class SlotEntry(val act: String, val mood: String, val level: Int)
+
+/** 워크북 '지난주 활동기록지 검토' 질문 */
+val REVIEW_QUESTIONS = listOf(
+    "일상 활동을 기록해 보니 어땠나요?",
+    "기록하면서 어려운 점은 무엇이었나요? 어떻게 하면 더 쉽게 적을 수 있을까요?",
+    "이번 주에 기분을 나아지게 한 활동은 무엇이었나요?",
+)
+
+/** 기분 칸에서 고를 수 있는 감정 단어 (직접 적어도 됨) */
+val FEELINGS = listOf("편안한", "즐거운", "뿌듯한", "설레는", "지루한", "피곤한", "불안한", "막막한", "우울한", "짜증나는", "외로운", "후회되는")
+

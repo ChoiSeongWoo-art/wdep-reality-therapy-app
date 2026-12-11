@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MainScreen(tick: Int) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("오늘 점검", "수면", "기록", "설정")
+    val tabs = listOf("오늘 점검", "수면", "활동", "기록", "설정")
     Scaffold(
         containerColor = Paper,
         bottomBar = {
@@ -82,7 +82,7 @@ private fun MainScreen(tick: Int) {
                 tabs.forEachIndexed { i, t ->
                     NavigationBarItem(
                         selected = tab == i, onClick = { tab = i },
-                        icon = { Text(listOf("W", "☾", "≡", "⚙")[i], fontWeight = FontWeight.Bold) },
+                        icon = { Text(listOf("W", "☾", "◷", "≡", "⚙")[i], fontWeight = FontWeight.Bold) },
                         label = { Text(t) }
                     )
                 }
@@ -93,7 +93,8 @@ private fun MainScreen(tick: Int) {
             when (tab) {
                 0 -> WdepTab()
                 1 -> SleepTab(tick)
-                2 -> RecordsTab()
+                2 -> ActivityTab(tick)
+                3 -> RecordsTab()
                 else -> SettingsTab(tick)
             }
         }
@@ -433,6 +434,8 @@ private fun SettingsTab(tick: Int) {
     var enforce by remember { mutableStateOf(store.enforce) }
     var blocked by remember { mutableStateOf(store.blockedApps) }
     var showApps by remember { mutableStateOf(false) }
+    var showStudy by remember { mutableStateOf(false) }
+    var study by remember { mutableStateOf(Usage.studyApps(ctx, store)) }
     val locked = enforce && store.inWindow()
 
     val notiLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -499,6 +502,10 @@ private fun SettingsTab(tick: Int) {
             Switch(checked = enforce, enabled = !locked, onCheckedChange = { enforce = it; apply() })
         }
         SettingRow("막을 앱", if (blocked.isEmpty()) "없음" else "${blocked.size}개", !locked) { showApps = true }
+        SettingRow(
+            "공부 앱 (활동 기록에 '공부'로 적힘)",
+            if (study.isEmpty()) "못 찾음, 골라 주세요" else study.joinToString(", ") { Usage.labelOf(ctx, it) }, true
+        ) { showStudy = true }
 
         Text("권한 (모두 '켜짐'이어야 강제성이 제대로 작동해요)", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         key(tick) {
@@ -515,6 +522,7 @@ private fun SettingsTab(tick: Int) {
             PermRow("앱 막기 (접근성)", a11yOn(ctx)) {
                 ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
+            PermRow("사용 정보 접근 (활동 기록 자동 채우기)", Usage.hasAccess(ctx)) { Usage.openSettings(ctx) }
             val pm = ctx.getSystemService(PowerManager::class.java)
             PermRow("배터리 최적화 제외", pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
                 ctx.startActivity(
@@ -574,6 +582,10 @@ private fun SettingsTab(tick: Int) {
     }
 
     if (showApps) AppPicker(blocked, onDismiss = { showApps = false }) { blocked = it; apply() }
+    if (showStudy) AppPicker(
+        study, onDismiss = { showStudy = false },
+        title = "공부 앱 고르기", note = "이 앱을 화면에 켜 둔 시간이 활동-기분기록지에 '공부'로 적혀요."
+    ) { study = it; store.studyApps = it }
 }
 
 @Composable
@@ -603,7 +615,12 @@ private fun a11yOn(ctx: Context): Boolean {
 }
 
 @Composable
-private fun AppPicker(current: Set<String>, onDismiss: () -> Unit, onSave: (Set<String>) -> Unit) {
+private fun AppPicker(
+    current: Set<String>, onDismiss: () -> Unit,
+    title: String = "취침 시간에 막을 앱",
+    note: String = "전화·문자·시계·설정은 목록에 없어요(항상 열려요).",
+    onSave: (Set<String>) -> Unit,
+) {
     val ctx = LocalContext.current
     val apps = remember {
         val pm = ctx.packageManager
@@ -617,10 +634,10 @@ private fun AppPicker(current: Set<String>, onDismiss: () -> Unit, onSave: (Set<
     var sel by remember { mutableStateOf(current) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("취침 시간에 막을 앱") },
+        title = { Text(title) },
         text = {
             Column {
-                Text("전화·문자·시계·설정은 목록에 없어요(항상 열려요).", fontSize = 12.sp, color = Color.Gray)
+                Text(note, fontSize = 12.sp, color = Color.Gray)
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(apps, key = { it.pkg }) { a ->
                         Row(

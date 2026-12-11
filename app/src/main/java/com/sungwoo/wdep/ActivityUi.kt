@@ -1,0 +1,404 @@
+package com.sungwoo.wdep
+
+import android.app.TimePickerDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.DayOfWeek
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+private const val DAYS_BACK = 60
+private val AutoFill = Color(0xFFDCEFEA)   // 폰 사용 기록으로 자동으로 채운 칸
+private val MyFill = Color.White            // 직접 적은 칸
+private val StudyFill = Color(0xFFFFEBB0)   // 공부 앱(열품타) 시간이 자동으로 들어간 칸
+private val Line = Color(0xFFD9D4C9)
+private val WEEK_MD = DateTimeFormatter.ofPattern("M월 d일")
+
+/**
+ * 활동 탭: 행동활성화 워크북의 '활동-기분기록지'.
+ * 하루를 오전 6시부터 1시간 칸 24개로 나누고, 칸마다 활동과 기분(강도 0~10)을 적는다.
+ * 활동 칸은 폰 사용 기록으로 자동으로 채워지고, 직접 고칠 수 있다. 기록은 이 휴대폰 안에만 저장한다.
+ */
+@Composable
+fun ActivityTab(tick: Int) {
+    val ctx = LocalContext.current
+    val store = remember { Store(ctx) }
+    var access by remember { mutableStateOf(Usage.hasAccess(ctx)) }
+    var ver by remember { mutableIntStateOf(0) }
+    var sleeps by remember { mutableStateOf<List<Seg>>(emptyList()) }
+    var sleepReady by remember { mutableStateOf(true) }
+    LaunchedEffect(tick) {
+        access = Usage.hasAccess(ctx)
+        if (access) {
+            withContext(Dispatchers.IO) { runCatching { Usage.snapshot(ctx) } }
+            ver++
+        }
+        // 갤럭시 워치 → 삼성 헬스 → 헬스 커넥트로 들어온 수면 기록 (수면 탭과 같은 방법으로 읽음)
+        val ready = SleepRepo.state(ctx, SleepRepo.granted(ctx)) == HcState.READY
+        sleepReady = ready
+        sleeps = withContext(Dispatchers.IO) {
+            runCatching {
+                SleepRepo.load(ctx, DAYS_BACK + 1, ready).nights.flatMap { n ->
+                    val s = n.start; val e = n.end
+                    (if (s != null && e != null) listOf(Seg(s, e)) else emptyList()) + n.naps
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    val today = remember(tick) { Usage.sheetToday() }
+    val pager = rememberPagerState(initialPage = DAYS_BACK - 1) { DAYS_BACK }
+    val scope = rememberCoroutineScope()
+
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("활동-기분기록지", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("무슨 활동을 했고 그때 어떤 기분이었는지 적어요. 칸을 누르면 고칠 수 있어요. 옆으로 밀면 다른 날이에요.", fontSize = 13.sp, color = Color.Gray)
+            if (!access) UsageBanner { Usage.openSettings(ctx) }
+            if (!sleepReady) Text("잠든 시각과 일어난 시각을 워치 기록으로 채우려면 '수면' 탭에서 '수면 기록 읽기 허용'을 눌러 주세요.", fontSize = 12.sp, color = Warn)
+        }
+        HorizontalPager(state = pager, modifier = Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
+            val date = today.minusDays((DAYS_BACK - 1 - page).toLong())
+            DaySheet(
+                date = date, today = today, store = store, ver = ver, sleeps = sleeps,
+                onPrev = { scope.launch { pager.animateScrollToPage(page - 1) } },
+                onNext = { scope.launch { pager.animateScrollToPage(page + 1) } },
+                canPrev = page > 0, canNext = page < DAYS_BACK - 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UsageBanner(onOpen: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D6))) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("활동 칸을 폰 사용 기록으로 자동으로 채우려면 '사용 정보 접근'을 켜 주세요.", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("목록에서 '현실치료 WDEP'를 찾아 켜면 돼요. 어떤 앱을 언제 얼마나 썼는지만 읽고, 앱 안의 내용은 읽지 않아요. 기록은 휴대폰 밖으로 보내지 않아요.", fontSize = 12.sp, color = Color.DarkGray)
+            TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) { Text("사용 정보 접근 켜러 가기") }
+        }
+    }
+}
+
+@Composable
+private fun DaySheet(
+    date: LocalDate, today: LocalDate, store: Store, ver: Int, sleeps: List<Seg>,
+    onPrev: () -> Unit, onNext: () -> Unit, canPrev: Boolean, canNext: Boolean,
+) {
+    var edits by remember { mutableIntStateOf(0) }
+    val usage = remember(date, ver) { store.usage(date) }
+    val entries = remember(date, edits) { store.moodDay(date) }
+    val studies = remember(date, edits, ver) { store.studyAll() }
+    var editing by remember { mutableStateOf<Int?>(null) }
+    val nowSlot = if (date == today) ((LocalTime.now().hour - UsageCalc.SHEET_START_HOUR + 24) % 24) else 24
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 12.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onPrev, enabled = canPrev) { Text("◀") }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        nightLabel(date) + if (date == today) " 오늘" else "",
+                        fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+                    )
+                    usage?.let { Text("폰 사용 모두 ${durText(it.totalMin.toLong())}", fontSize = 12.sp, color = Color.Gray) }
+                }
+                TextButton(onClick = onNext, enabled = canNext) { Text("▶") }
+            }
+            StudyCard(date, today, store, edits) { edits++ }
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                HeaderCell("시간", Modifier.width(70.dp))
+                HeaderCell("활동", Modifier.weight(1.4f))
+                HeaderCell("기분(강도)", Modifier.weight(1f))
+            }
+        }
+        items(24) { slot ->
+            val e = entries[slot]
+            val auto = if (e?.act.isNullOrBlank()) UsageCalc.autoFor(usage, sleeps, date, slot, studies) else null
+            val hour = (UsageCalc.SHEET_START_HOUR + slot) % 24
+            SlotRow(
+                label = UsageCalc.slotLabel(slot),
+                act = e?.act?.takeIf { it.isNotBlank() } ?: auto ?: "",
+                isAuto = auto != null,
+                isStudy = UsageCalc.hasStudy(auto),
+                mood = e?.let { moodText(it) } ?: "",
+                bedtime = store.inWindow(LocalTime.of(hour, 30)),
+                future = slot > nowSlot,
+                onClick = { editing = slot },
+            )
+        }
+        item {
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(14.dp).background(AutoFill))
+                Text(" 폰 사용·워치 수면 자동 기록  ", fontSize = 12.sp, color = Color.Gray)
+                Box(Modifier.size(14.dp).background(StudyFill))
+                Text(" 공부 앱(열품타) 자동 기록", fontSize = 12.sp, color = Color.Gray)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("시간 칸이 남색", fontSize = 12.sp, color = Color(0xFF3B4A6B), fontWeight = FontWeight.Bold)
+                Text(" = 취침 시간", fontSize = 12.sp, color = Color.Gray)
+            }
+        }
+        item {
+            if (date.dayOfWeek == DayOfWeek.SUNDAY) WeekReview(date, store)
+            else Text(
+                "일요일 기록지 맨 아래에서 그 주 기록을 검토할 수 있어요.",
+                fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(top = 12.dp)
+            )
+        }
+    }
+
+    editing?.let { slot ->
+        val e = entries[slot]
+        SlotDialog(
+            title = "${nightLabel(date)} ${UsageCalc.slotLabel(slot)}시",
+            auto = UsageCalc.autoFor(usage, sleeps, date, slot, studies),
+            start = e ?: SlotEntry("", "", -1),
+            onDismiss = { editing = null },
+            onSave = { store.saveSlot(date, slot, it); edits++; editing = null },
+        )
+    }
+}
+
+private fun moodText(e: SlotEntry): String =
+    if (e.mood.isBlank()) "" else if (e.level in 0..10) "${e.mood}(${e.level})" else e.mood
+
+@Composable
+private fun HeaderCell(text: String, modifier: Modifier) {
+    Text(
+        text, modifier.background(Color(0xFFECE8DF)).padding(vertical = 6.dp),
+        fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+    )
+}
+
+@Composable
+private fun SlotRow(
+    label: String, act: String, isAuto: Boolean, isStudy: Boolean, mood: String,
+    bedtime: Boolean, future: Boolean, onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 44.dp)
+            .clickable(onClick = onClick).background(Line).padding(bottom = 1.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.width(70.dp).fillMaxHeight().background(if (bedtime) Color(0xFF3B4A6B) else Color(0xFFF2EFE8)), contentAlignment = Alignment.Center) {
+            Text(label, fontSize = 12.sp, color = if (bedtime) Color.White else Color.DarkGray, textAlign = TextAlign.Center)
+        }
+        Box(
+            Modifier.weight(1.4f).fillMaxHeight().padding(start = 1.dp)
+                .background(if (isStudy) StudyFill else if (isAuto) AutoFill else MyFill).padding(6.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                act.ifEmpty { if (future) "" else "+" },
+                fontSize = 13.sp, color = if (act.isEmpty()) Color.LightGray else Ink
+            )
+        }
+        Box(
+            Modifier.weight(1f).fillMaxHeight().padding(start = 1.dp).background(MyFill).padding(6.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(mood.ifEmpty { if (future) "" else "+" }, fontSize = 13.sp, color = if (mood.isEmpty()) Color.LightGray else Ink)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SlotDialog(
+    title: String, auto: String?, start: SlotEntry,
+    onDismiss: () -> Unit, onSave: (SlotEntry) -> Unit,
+) {
+    var act by remember { mutableStateOf(start.act.ifBlank { auto ?: "" }) }
+    var mood by remember { mutableStateOf(start.mood) }
+    var level by remember { mutableFloatStateOf(if (start.level in 0..10) start.level.toFloat() else 5f) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontSize = 18.sp) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = act, onValueChange = { act = it },
+                    label = { Text("활동") }, placeholder = { Text("예: 핸드폰 하기") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (auto != null) Text("자동 기록: $auto", fontSize = 12.sp, color = Accent)
+                OutlinedTextField(
+                    value = mood, onValueChange = { mood = it },
+                    label = { Text("기분") }, placeholder = { Text("예: 막막한") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FEELINGS.forEach { f ->
+                        FilterChip(selected = mood == f, onClick = { mood = f }, label = { Text(f, fontSize = 12.sp) })
+                    }
+                }
+                Text("강도: ${level.toInt()} (0 전혀 안 느껴짐 ~ 10 아주 강하게 느껴짐)", fontSize = 13.sp)
+                Slider(value = level, onValueChange = { level = it }, valueRange = 0f..10f, steps = 9)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                // 자동으로 채운 글을 그대로 두면 '자동' 칸으로 남긴다 (나중에 기록이 늘어도 따라 바뀜)
+                val keepAuto = auto != null && act.trim() == auto
+                onSave(SlotEntry(if (keepAuto) "" else act, mood, if (mood.isBlank()) -1 else level.toInt()))
+            }) { Text("저장") }
+        },
+        dismissButton = {
+            Row {
+                if (start.act.isNotBlank() || start.mood.isNotBlank()) {
+                    TextButton(onClick = { onSave(SlotEntry("", "", -1)) }) { Text("칸 비우기", color = Warn) }
+                }
+                TextButton(onClick = onDismiss) { Text("취소") }
+            }
+        }
+    )
+}
+
+/** 워크북의 '지난주 활동기록지 검토'. 그 주 일요일 기록지 아래에 나온다 */
+@Composable
+private fun WeekReview(sunday: LocalDate, store: Store) {
+    val monday = sunday.minusDays(6)
+    var answers by remember(sunday) { mutableStateOf(store.review(monday)) }
+    var saved by remember(sunday) { mutableStateOf(true) }
+    Card(
+        Modifier.fillMaxWidth().padding(top = 16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFD7E8E6))
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("이번 주 기록 검토 (${monday.format(WEEK_MD)}~${sunday.format(WEEK_MD)})", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("어떤 활동이 기분을 나아지게 하고, 어떤 활동이 처지게 했는지 돌아봐요.", fontSize = 13.sp, color = Color.DarkGray)
+            REVIEW_QUESTIONS.forEachIndexed { i, q ->
+                Text("${i + 1}. $q", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = answers[i],
+                    onValueChange = { v -> answers = answers.toMutableList().also { it[i] = v }; saved = false },
+                    modifier = Modifier.fillMaxWidth(), minLines = 2
+                )
+            }
+            Button(onClick = { store.saveReview(monday, answers); saved = true }, enabled = !saved) {
+                Text(if (saved) "저장됨" else "검토 저장하기")
+            }
+        }
+    }
+}
+
+/** 그 기록지 날(오전 6시 ~ 다음 날 오전 6시)과 겹치는 공부 기록 */
+private fun sessionsOf(all: List<Seg>, date: LocalDate): List<Seg> {
+    val from = date.atTime(UsageCalc.SHEET_START_HOUR, 0)
+    val to = from.plusDays(1)
+    return all.filter { it.end.isAfter(from) && it.start.isBefore(to) }.sortedBy { it.start }
+}
+
+/**
+ * 공부 기록 칸. 워치에서 켠 열품타 시간은 휴대폰으로 넘어오지 않아서,
+ * '공부 시작·끝' 버튼이나 시각, 하루 공부 시간(분)으로 직접 넣는다.
+ */
+@Composable
+private fun StudyCard(date: LocalDate, today: LocalDate, store: Store, changed: Int, onChange: () -> Unit) {
+    val ctx = LocalContext.current
+    val open = remember(changed) { store.studyOpen("manual") }
+    val sessions = remember(date, changed) { sessionsOf(store.studySessions(), date) }
+    var dailyText by remember(date, changed) { mutableStateOf(store.dailyStudy(date)?.toString() ?: "") }
+    val from = date.atTime(UsageCalc.SHEET_START_HOUR, 0)
+    val timed = sessions.sumOf { s ->
+        Duration.between(maxOf(s.start, from), minOf(s.end, from.plusDays(1))).toMinutes()
+    }
+
+    fun at(h: Int, m: Int): LocalDateTime =
+        if (h < UsageCalc.SHEET_START_HOUR) date.plusDays(1).atTime(h, m) else date.atTime(h, m)
+
+    fun pickTimes() {
+        TimePickerDialog(ctx, { _, sh, sm ->
+            val start = at(sh, sm)
+            TimePickerDialog(ctx, { _, eh, em ->
+                var end = at(eh, em)
+                if (!end.isAfter(start)) end = end.plusDays(1)
+                store.addStudySession(start, end)
+                onChange()
+            }, (sh + 1) % 24, sm, false).apply { setTitle("공부 끝낸 시각") }.show()
+        }, 20, 0, false).apply { setTitle("공부 시작한 시각") }.show()
+    }
+
+    Card(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        colors = CardDefaults.cardColors(containerColor = StudyFill.copy(alpha = 0.6f))
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("공부 기록 (열품타)", fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                val daily = store.dailyStudy(date)
+                Text(
+                    when {
+                        daily != null -> "하루 ${durText(daily.toLong())}"
+                        timed > 0 -> "모두 ${durText(timed)}"
+                        else -> ""
+                    },
+                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                )
+            }
+            Text("워치로 켠 열품타 시간은 휴대폰으로 넘어오지 않아요. 공부를 시작하고 끝낼 때 여기서 눌러 주세요.", fontSize = 12.sp, color = Color.DarkGray)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (date == today) {
+                    if (open == null) {
+                        Button(onClick = { store.setStudyOpen("manual", LocalDateTime.now()); onChange() }) { Text("공부 시작") }
+                    } else {
+                        val mins = Duration.between(open, LocalDateTime.now()).toMinutes()
+                        Button(onClick = {
+                            store.addStudySession(open, LocalDateTime.now())
+                            store.setStudyOpen("manual", null)
+                            onChange()
+                        }) { Text("공부 끝 (${UsageCalc.clock(open)}부터 ${mins}분)") }
+                    }
+                }
+                OutlinedButton(onClick = { pickTimes() }) { Text("시각으로 넣기") }
+            }
+            sessions.forEach { s ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${UsageCalc.clock(s.start)} ~ ${UsageCalc.clock(s.end)} (${Duration.between(s.start, s.end).toMinutes()}분)",
+                        fontSize = 13.sp, modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { store.removeStudySession(s); onChange() }) { Text("지우기", color = Warn, fontSize = 12.sp) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = dailyText, onValueChange = { v -> dailyText = v.filter { it.isDigit() }.take(4) },
+                    label = { Text("하루 공부 시간 (분)") }, placeholder = { Text("시각을 모를 때, 예: 180") },
+                    singleLine = true, modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+                TextButton(onClick = { store.setDailyStudy(date, dailyText.toIntOrNull()); onChange() }) { Text("저장") }
+            }
+        }
+    }
+}
+
