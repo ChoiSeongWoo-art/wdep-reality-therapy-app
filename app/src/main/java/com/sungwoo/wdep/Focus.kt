@@ -66,7 +66,7 @@ data class Trigger(val slot: Int, val app: String, val hits: Int, val outOf: Int
 /** 켜기 직전에 스스로 허락해 주는 생각 (허용적 사고) */
 enum class Permit(val word: String, val re: Regex) {
     SOON("잠깐만", Regex("잠깐|[0-9]+ ?분만|조금만|하나만|딱 ?하나|금방")),
-    AVOID("생각 안 하려고", Regex("생각 ?(안|않|하기 싫)|머리 ?(좀 )?식히|잊으려고|불안해서|걱정돼서|도망")),
+    AVOID("생각 안 하려고", Regex("생각[을를]? ?(안 ?하|않|하기 싫)|안 하려고|머리 ?(좀 )?식히|잊으려고|불안해서|걱정돼서|도망")),
     REWARD("이 정도는 괜찮아", Regex("피곤|힘들|수고|고생|열심히 했으니|보상|쉬어야|쉴 자격|이 정도는")),
     GIVEUP("어차피", Regex("어차피|이미 늦|망했|글렀|틀렸")),
     LATER("내일 하면 돼", Regex("내일|나중에|이따가|있다가")),
@@ -176,7 +176,9 @@ object FocusCalc {
             .sortedByDescending { it.time }
         val n = near.firstOrNull { permit(it.text) != null || Cbt.find(it.text) != null } ?: return null
         val w = permit(n.text)?.let { p -> p.re.find(n.text)?.value } ?: Cbt.find(n.text)?.second ?: return null
-        return SpiritCalc.clause(n.text, w)
+        // 그 말이 든 문장 그대로. 너무 길면 앞뒤를 자른다
+        val sentence = Cbt.sentences(n.text).firstOrNull { w in it }?.trim()?.trimEnd('.', '!', '?') ?: return SpiritCalc.clause(n.text, w)
+        return if (sentence.length <= 40) sentence else SpiritCalc.clause(n.text, w)
     }
 
     fun thoughtAsk(f: Focus, quote: String?): Say = if (quote != null) Say("focus.thought.quote",

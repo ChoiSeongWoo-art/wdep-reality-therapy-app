@@ -172,7 +172,7 @@ fun StageScreen(
     }
     fun startFocus(habit: String) {
         val f0 = Focus(System.currentTimeMillis(), today, habit)
-        focusGo(store.findTrigger(habit)?.let(f0::with) ?: f0)
+        focusGo(store.findTrigger(habit, now())?.let(f0::with) ?: f0)
     }
     fun saveThought(text: String) { store.focus?.let { focusGo(it.copy(thought = text, rework = "")) } }
     fun saveRework(text: String, check: Boolean = true) {
@@ -287,7 +287,7 @@ fun StageScreen(
                 } else { store.script = store.script.copy(agreed = false); mode = Mode.SCRIPT_OWN; input = ""; say(StageCalc.ownAsk()) }
             }
             BeatKind.SCRIPT_DECIDE -> { mode = Mode.DECIDE; input = ""; say(Say("stage.script.write", "한 줄로 써 봐. '내 인생은 …' 하고.")) }
-            BeatKind.FOCUS_START -> if (label == "이거 잡자") startFocus(store.focusGuess()?.let(FocusCalc::guessHabit) ?: "폰 오래 보는 거")
+            BeatKind.FOCUS_START -> if (label == "이거 잡자") startFocus(store.focusGuess(now())?.let(FocusCalc::guessHabit) ?: "폰 오래 보는 거")
                 else { mode = Mode.FOCUS_HABIT; input = ""; say(FocusCalc.habitAsk()) }
             BeatKind.FOCUS_THOUGHT -> if (label == "맞아") saveThought(b.say.vars["quote"].orEmpty())
                 else { mode = Mode.FOCUS_THOUGHT; input = ""; say(FocusCalc.thoughtWrite()) }
@@ -496,14 +496,15 @@ private fun FocusChip(f: Focus?, onClick: () -> Unit) {
 private fun focusDone(f: Focus?): List<Boolean> = listOf(
     f != null,
     f != null && f.found && f.rework.isNotBlank(),
-    f != null && f.found,
+    f != null && f.found && f.rework.isNotBlank(),
     f != null && f.plan.isNotBlank(),
 )
 
 @Composable
 private fun FocusCard(f: Focus?, modifier: Modifier) {
     val done = focusDone(f)
-    NightPanel(modifier.padding(top = 8.dp)) {
+    // 정령 위에 겹치므로 뒤가 비치지 않게
+    NightPanel(modifier.padding(top = 8.dp).background(androidx.compose.ui.graphics.Color(0xF5121A36), RoundedCornerShape(24.dp))) {
         Text("습관 하나 잡기", style = Type.head)
         val rows = listOf(
             "끊을 습관" to (f?.habit ?: "아직 안 정했어"),
