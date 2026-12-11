@@ -62,8 +62,8 @@ class ScreensTest {
     }
 
     /** 떠 있는 창을 차례로 겹쳐 그려서 PNG로 저장 */
-    private fun shot(name: String) {
-        rule.waitForIdle()
+    private fun shot(name: String, idle: Boolean = true) {
+        if (idle) rule.waitForIdle() else { rule.mainClock.advanceTimeBy(800); shadowOf(android.os.Looper.getMainLooper()).idle() }
         val ws = windows()
         val base = ws.first()
         val bmp = Bitmap.createBitmap(base.width, base.height, Bitmap.Config.ARGB_8888)
@@ -212,14 +212,18 @@ class ScreensTest {
         shot("08-설정-배경자료-드라이브")
         rule.onNodeWithText("내 심리검사").performScrollTo().performClick()
         dialogShot("09-내심리검사")
+        // 글 입력 칸의 커서가 깜박여서 화면이 계속 바뀌므로, 시계를 멈추고 찍는다
+        rule.mainClock.autoAdvance = false
         rule.onNodeWithText("TCI").performClick()
-        dialogShot("10-심리검사-고치기")
+        shot("10-심리검사-고치기", idle = false)
         rule.onNodeWithText("취소").performClick()
+        rule.mainClock.advanceTimeBy(800)
         rule.onNodeWithText("←").performClick()
+        rule.mainClock.advanceTimeBy(800)
         rule.onNodeWithText("내 생애사").performScrollTo().performClick()
         dialogShot("11-내생애사")
         rule.onNodeWithText("+ 생애사 넣기").performClick()
-        dialogShot("12-생애사-새로쓰기")
+        shot("12-생애사-새로쓰기", idle = false)
     }
 
     @Test
