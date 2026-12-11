@@ -194,15 +194,15 @@ class ScreensTest {
         rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeRight(startX = left + 40f, endX = right - 40f) }
         rule.waitForIdle()
         shot("04-기록지-오전")
-        // 화면에 보이는 날의 기록지 목록 (옆 날짜 목록은 화면 밖에 있음)
-        fun sheet(): SemanticsNodeInteraction {
+        // 날짜마다 기록지 목록이 있으므로 (옆 날짜는 화면 밖) 모두 같은 칸으로 내린다
+        fun scrollSheets(index: Int) {
             val all = rule.onAllNodes(hasScrollToIndexAction() and hasAnyAncestor(hasScrollToIndexAction()))
-            val i = all.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.left in -5f..5f }
-            return all[i]
+            repeat(all.fetchSemanticsNodes().size) { i -> runCatching { all[i].performScrollToIndex(index) } }
+            rule.waitForIdle()
         }
-        sheet().performScrollToIndex(11)   // 오후 4시 칸부터
+        scrollSheets(11)   // 오후 4시 칸부터
         shot("05-기록지-오후")
-        sheet().performScrollToIndex(17)   // 오후 10시 칸부터
+        scrollSheets(17)   // 오후 10시 칸부터
         shot("06-기록지-밤")
 
         // 4. 설정: 분석 배경 자료와 드라이브

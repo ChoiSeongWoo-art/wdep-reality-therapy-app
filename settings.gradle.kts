@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "WdepApp"
-include(":app")
+include(":app", ":wear")

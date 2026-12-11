@@ -76,6 +76,16 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- 갤럭시 워치 앱에서 오는 기록 -->
+        <service
+            android:name=".WatchListener"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/wdep-watch" />
+            </intent-filter>
+        </service>
+
         <activity
             android:name=".BedtimeActivity"
             android:exported="false"

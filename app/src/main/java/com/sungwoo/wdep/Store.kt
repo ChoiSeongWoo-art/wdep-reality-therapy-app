@@ -97,6 +97,14 @@ class Store(ctx: Context) {
     /** 오늘 밤 '지금 잘게요'를 눌렀는지 */
     fun sleptTonight(): Boolean = p.getString("sleptKey", "") == nightKey().toString()
 
+    /** '지금 잘게요'를 누른 마지막 밤 (워치에 알려 줌) */
+    val sleptKey: String get() = p.getString("sleptKey", "") ?: ""
+
+    /** 워치 앱이 깔려 있는지 (워치 앱이 한 번이라도 인사를 보냈는지) */
+    var watchSeen: Boolean
+        get() = p.getBoolean("watchSeen", false)
+        set(v) = p.edit().putBoolean("watchSeen", v).apply()
+
     fun markSlept() {
         val key = nightKey().toString()
         p.edit().putString("sleptKey", key).apply()

@@ -1,6 +1,7 @@
 # main 에 올릴 때마다 테스트하고 APK를 만든다.
 # 저장소 Secrets 에 WDEP_SIGNING_KEY 가 있으면 고정 키로 서명해서 "latest" 릴리스에 wdep.apk 로 올린다.
 # 고정 키가 있어야 다음 버전도 기존 앱 위에 업데이트로 깔린다. 키가 없으면 빌드와 테스트만 하고 릴리스는 그대로 둔다.
+# 워치 앱(wear 모듈)도 같은 키로 서명해서 wdep-watch.apk 로 함께 올린다.
 # 휴대폰에서 받는 주소: https://github.com/ChoiSeongWoo-art/wdep-reality-therapy-app/releases/download/latest/wdep.apk
 name: Build APK
 
@@ -43,13 +44,18 @@ jobs:
       - name: APK 이름 정리와 서명 확인
         run: |
           cp app/build/outputs/apk/release/app-release.apk wdep.apk
+          cp wear/build/outputs/apk/release/wear-release.apk wdep-watch.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs wdep.apk | grep -i "SHA-256"
+          # 워치 앱은 폰 앱과 같은 키로 서명돼야 서로 주고받을 수 있다
+          "$BT/apksigner" verify --print-certs wdep-watch.apk | grep -i "SHA-256"
 
       - uses: actions/upload-artifact@v4
         with:
           name: wdep-apk
-          path: wdep.apk
+          path: |
+            wdep.apk
+            wdep-watch.apk
 
       - name: 고정 키가 없어서 릴리스는 건너뜀
         if: env.WDEP_SIGNING_KEY == ''
@@ -62,7 +68,7 @@ jobs:
         run: |
           VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest wdep.apk \
+          gh release create latest wdep.apk wdep-watch.apk \
             --title "현실치료 WDEP $VER (자동 빌드 ${GITHUB_SHA::7})" \
-            --notes "휴대폰에서 wdep.apk 를 눌러 내려받아 설치하세요. 고정 키로 서명돼서, 다음 버전부터는 지우지 않고 업데이트로 깔려요. 커밋 ${GITHUB_SHA::7}" \
+            --notes "휴대폰에서 wdep.apk 를 눌러 내려받아 설치하세요. 고정 키로 서명돼서, 다음 버전부터는 지우지 않고 업데이트로 깔려요. 갤럭시 워치 앱은 wdep-watch.apk 예요 (설치 방법은 README). 커밋 ${GITHUB_SHA::7}" \
             --latest

@@ -23,6 +23,8 @@ object Bedtime {
         val am = ctx.getSystemService(AlarmManager::class.java)
         val pi = alarmIntent(ctx)
         am.cancel(pi)
+        // 워치 앱에도 취침 시각과 오늘 밤 잠들었는지를 알려 준다
+        WatchSync.pushSettings(ctx)
         if (!s.enforce) return
 
         val now = LocalDateTime.now()
@@ -81,6 +83,8 @@ object Bedtime {
             .setFullScreenIntent(pi, true)
             .setContentIntent(pi)
             .setOngoing(true)
+            // 워치 앱이 있으면 워치는 워치 앱이 따로 울리므로, 이 알림은 폰에만 둔다
+            .setLocalOnly(s.watchSeen)
             .build()
         ctx.getSystemService(NotificationManager::class.java).notify(NOTI_ID, n)
         // 앱 막기(접근성)가 켜져 있으면 화면을 쓰는 중에도 바로 띄울 수 있다
