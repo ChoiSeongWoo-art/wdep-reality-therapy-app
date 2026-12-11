@@ -29,7 +29,7 @@ internal fun ExperimentPanel(store: Store, today: LocalDate, read: CbtRead?, rec
 
     if (pending == null && active == null && plan == null && heard == null) return
     NightPanel {
-        Text("실험", style = Type.head)
+        Text("생각 따지기", style = Type.head)
         Spacer(Modifier.height(8.dp))
         when {
             heard != null -> Text(said(heard!!), style = Type.body)
@@ -77,10 +77,11 @@ internal fun ScriptPanel(store: Store, read: CbtRead?, fixes: List<VoiceFix>, on
     var writingOwn by remember { mutableStateOf(false) }
     var deciding by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
+    var push by remember { mutableStateOf<GoalCheck.Push?>(null) }
     fun set(s: Script) { store.script = s; ver++; onChanged() }
 
     NightPanel {
-        Text("내 각본", style = Type.head)
+        Text("새 약속", style = Type.head)
         Spacer(Modifier.height(10.dp))
         // 다섯 단계
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -112,9 +113,11 @@ internal fun ScriptPanel(store: Store, read: CbtRead?, fixes: List<VoiceFix>, on
                     modifier = Modifier.fillMaxWidth(), colors = nightFieldColors(), textStyle = Type.body,
                 )
                 Spacer(Modifier.height(10.dp))
+                push?.let { Text(Voice.apply(listOf(it.say), fixes).first().text, style = Type.body, color = Warn); Spacer(Modifier.height(8.dp)) }
                 PillButton("이걸로 정할게", primary = true) {
                     val d = text.trim()
-                    if (d.length > 6) {
+                    push = GoalCheck.decision(d)
+                    if (d.length > 6 && push == null) {
                         set(script.copy(decision = d, decidedAt = LocalDateTime.now().withNano(0).toString()))
                         deciding = false; text = ""
                     }
@@ -141,6 +144,103 @@ internal fun ScriptPanel(store: Store, read: CbtRead?, fixes: List<VoiceFix>, on
             else -> Text("네 생각 버릇 ${read.thoughts.size}개 모았다. 더 모이면 그 밑에 뭐 깔려 있는지 말해 줄게.", style = Type.body)
         }
     }
+}
+
+/** 일주일 숙제: 버릇 하나를 일주일 동안 같이 붙잡는다 */
+@Composable
+internal fun HomeworkPanel(store: Store, today: LocalDate, read: CbtRead?, fixes: List<VoiceFix>, onChanged: () -> Unit) {
+    var ver by remember { mutableIntStateOf(0) }
+    val hw = remember(ver) { store.homework }
+    var text by remember { mutableStateOf("") }
+    var push by remember { mutableStateOf<GoalCheck.Push?>(null) }
+    fun said(s: Say) = Voice.apply(listOf(s), fixes).first().text
+    fun set(h: Homework?) { store.homework = h; ver++; onChanged() }
+    val live = hw?.takeIf { !it.closed }
+    val pick = if (live == null && read != null) HomeworkCalc.pick(read.thoughts) else null
+    if (live == null && pick == null) return
+
+    NightPanel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("일주일 숙제", style = Type.head, modifier = Modifier.weight(1f))
+            GoalInfoLink()
+        }
+        Spacer(Modifier.height(8.dp))
+        if (live != null) {
+            Text(live.plan, style = Type.body, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+            WeekDots(live, today)
+            Spacer(Modifier.height(10.dp))
+            when {
+                live.over(today) -> {
+                    Text(said(HomeworkCalc.result(live)), style = Type.body)
+                    Spacer(Modifier.height(12.dp))
+                    PillButton("다음 버릇 잡기", primary = true) { set(live.copy(closed = true)) }
+                }
+                !live.answered(today) -> {
+                    Text(said(HomeworkCalc.ask(live, today)), style = Type.body)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton("했어", primary = true) { set(live.copy(done = live.done + today)) }
+                        PillButton("못 했어") { set(live.copy(missed = live.missed + today)) }
+                    }
+                }
+                else -> Text(said(HomeworkCalc.answered(live, today)), style = Type.small)
+            }
+        } else if (pick != null) {
+            val (d, n) = pick
+            val quote = read!!.thoughts.filter { it.distortion == d }.maxByOrNull { it.time }?.quote
+            Text(said(HomeworkCalc.offer(d, n, quote)), style = Type.body)
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = text, onValueChange = { text = it; push = null }, modifier = Modifier.fillMaxWidth(),
+                colors = nightFieldColors(), textStyle = Type.body,
+                placeholder = { Text("예: 이 말 나오면 그 자리에서 증거 하나 적기", style = Type.small) },
+            )
+            push?.let { Spacer(Modifier.height(8.dp)); Text(said(it.say), style = Type.body, color = Warn) }
+            Spacer(Modifier.height(10.dp))
+            PillButton("이걸로 할게", primary = true) {
+                val p = text.trim()
+                push = GoalCheck.text(p)
+                if (push == null) { set(Homework(System.currentTimeMillis(), today, d.habit, p)); text = "" }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekDots(h: Homework, today: LocalDate) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        (0..6).forEach { i ->
+            val d = h.start.plusDays(i.toLong())
+            val c = when {
+                d in h.done -> Accent
+                d in h.missed -> Warn.copy(alpha = 0.5f)
+                else -> PanelHi
+            }
+            Box(Modifier.size(26.dp).background(c, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                Text("${i + 1}", fontSize = 11.sp, color = if (d == today) TextHi else TextLo)
+            }
+        }
+    }
+}
+
+/** 좋은 목표 조건(SAMI2C3)은 여기서만 보여 준다 */
+@Composable
+internal fun GoalInfoLink() {
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = true }, contentPadding = PaddingValues(0.dp)) { Text("ⓘ", style = Type.small) }
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text("좋은 목표 조건") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                GoalCheck.CRITERIA.forEach { (en, ko) -> Text("$en · $ko", style = Type.small) }
+                Spacer(Modifier.height(4.dp))
+                Text("현실치료 Wubbolding의 SAMI2C3. 하나라도 빠지면 정령이 짚는다.", style = Type.small)
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text("닫기") } },
+    )
 }
 
 @Composable

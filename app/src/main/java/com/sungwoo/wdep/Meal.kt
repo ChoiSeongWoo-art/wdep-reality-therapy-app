@@ -12,6 +12,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -167,7 +169,7 @@ internal fun MealSection(tick: Int) {
     var on by remember(tick) { androidx.compose.runtime.mutableStateOf(store.mealAsk) }
     androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.weight(1f)) {
-            androidx.compose.material3.Text("끼니때 밥 사진 보내기", style = Type.head)
+            androidx.compose.material3.Text("밥 인증", style = Type.head)
             androidx.compose.material3.Text("8:30 · 12:40 · 18:40", style = Type.small)
         }
         androidx.compose.material3.Switch(checked = on, onCheckedChange = { on = it; store.mealAsk = it; Meals.scheduleNext(ctx) })

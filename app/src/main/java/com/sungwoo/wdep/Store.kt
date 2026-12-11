@@ -136,6 +136,11 @@ class Store(ctx: Context) {
         p.edit().putString("experiments", Experiment.listToJson(experiments().filter { it.id != id })).apply()
     }
 
+    /** 일주일 숙제 (하나만, 끝나면 다음 걸로 바뀜) */
+    var homework: Homework?
+        get() = Homework.from(p.getString("homework", null))
+        set(v) = p.edit().putString("homework", v?.toJson()?.toString()).apply()
+
     var script: Script
         get() = Script.from(p.getString("script", "{}"))
         set(v) = p.edit().putString("script", v.toJson().toString()).apply()

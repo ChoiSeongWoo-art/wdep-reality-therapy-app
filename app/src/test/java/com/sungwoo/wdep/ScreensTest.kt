@@ -185,9 +185,11 @@ class ScreensTest {
         // 1. 정령 (첫 화면). 3D 파일이 없고 컴퓨터 시험이라 3D 대신 빛 덩어리로 보인다
         rule.waitUntil(10_000) { rule.onAllNodesWithText("오늘 받은 힘").fetchSemanticsNodes().isNotEmpty() }
         shot("01-정령")
-        rule.onNodeWithText("실험").performScrollTo()
+        rule.onNodeWithText("생각 따지기").performScrollTo()
         shot("18-정령-실험")
-        rule.onNodeWithText("내 각본").performScrollTo()
+        rule.onNodeWithText("일주일 숙제").performScrollTo()
+        shot("20-정령-숙제")
+        rule.onNodeWithText("새 약속").performScrollTo()
         shot("19-정령-각본")
         rule.onNodeWithText("정령 모습 파일").performScrollTo()
         shot("02-정령-아래")

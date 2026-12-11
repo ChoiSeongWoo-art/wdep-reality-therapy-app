@@ -60,14 +60,14 @@ internal fun PlannerTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.no
         Modifier.fillMaxSize().background(Paper).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("오늘 공부 계획", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text("오늘 할 일", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
         val done = results.count { it.state == PlanResult.State.DONE }
         val finished = results.count { it.state != PlanResult.State.UPCOMING && it.state != PlanResult.State.NOW }
         Text(
             when {
-                blocks.isEmpty() -> "아직 계획이 없어요. 과목과 시간을 적어 두면, 그 시간에 다른 앱을 오래 쓸 때 정령이 나타나요."
-                finished == 0 -> "계획 ${blocks.size}개. 계획한 시간에 다른 앱을 10분 넘게 쓰면 정령이 나타나요."
-                else -> "지난 계획 ${finished}개 중에 ${done}개 지켰어요. 지킨 계획은 정령을 자라게 해요."
+                blocks.isEmpty() -> "아직 없다. 뭐 할 건지 써라."
+                finished == 0 -> "${blocks.size}개. 그 시간에 딴짓하면 나 나간다."
+                else -> "${finished}개 중에 ${done}개 지켰다."
             },
             fontSize = 14.sp, color = TextMid, lineHeight = 21.sp,
         )
@@ -76,7 +76,7 @@ internal fun PlannerTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.no
         PlanCardBox {
             if (open == null) {
                 val cur = PlannerCalc.current(blocks, t)
-                Text(if (cur != null) "지금은 ${cur.subject.ifBlank { "공부" }} 시간이에요" else "공부를 시작할 때 눌러 주세요",
+                Text(if (cur != null) "지금 ${cur.subject.ifBlank { "공부" }} 시간이다" else "시작할 때 눌러라",
                     fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 Spacer(Modifier.height(10.dp))
                 Button(
@@ -104,7 +104,7 @@ internal fun PlannerTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.no
         // 계획 목록
         PlanCardBox {
             if (blocks.isEmpty()) {
-                Text("적어 둔 계획이 없어요", fontSize = 15.sp, color = TextMid)
+                Text("적어 둔 거 없음", fontSize = 15.sp, color = TextMid)
             }
             results.forEachIndexed { i, r ->
                 if (i > 0) Spacer(Modifier.height(4.dp))
@@ -155,9 +155,9 @@ private fun PlanRow(r: PlanResult, onEdit: () -> Unit) {
     val (label, color) = when (r.state) {
         PlanResult.State.UPCOMING -> "예정" to TextMid
         PlanResult.State.NOW -> "지금" to Accent
-        PlanResult.State.DONE -> "지켰어요" to Color(0xFF4ADE9A)
-        PlanResult.State.PARTLY -> "조금 했어요" to Color(0xFFFFB067)
-        PlanResult.State.MISSED -> "못 했어요" to Warn
+        PlanResult.State.DONE -> "지킴" to Color(0xFF4ADE9A)
+        PlanResult.State.PARTLY -> "조금 함" to Color(0xFFFFB067)
+        PlanResult.State.MISSED -> "못 함" to Warn
     }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onEdit).padding(vertical = 10.dp),
@@ -185,26 +185,33 @@ private fun PlanEditDialog(b: PlanBlock, onSave: (PlanBlock) -> Unit, onDelete: 
     var subject by remember { mutableStateOf(b.subject) }
     var start by remember { mutableStateOf(b.start) }
     var end by remember { mutableStateOf(b.end) }
+    var push by remember { mutableStateOf<GoalCheck.Push?>(null) }
     fun pick(init: LocalTime, title: String, set: (LocalTime) -> Unit) {
         TimePickerDialog(ctx, { _, h, m -> set(LocalTime.of(h, m)) }, init.hour, init.minute, false)
             .apply { setTitle(title) }.show()
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (b.id == 0L) "공부 계획 넣기" else "공부 계획 고치기") },
+        title = { Text(if (b.id == 0L) "할 일 넣기" else "할 일 고치기") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(subject, { subject = it }, label = { Text("과목이나 할 일") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(subject, { subject = it; push = null }, label = { Text("과목이나 할 일") }, placeholder = { Text("예: 통계 3단원 문제 10개") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { pick(start, "시작 시각") { start = it } }, modifier = Modifier.weight(1f)) { Text("시작 " + UsageCalc.clock(b.date.atTime(start))) }
                     OutlinedButton(onClick = { pick(end, "끝 시각") { end = it } }, modifier = Modifier.weight(1f)) { Text("끝 " + UsageCalc.clock(b.date.atTime(end))) }
                 }
-                if (end == start) Text("시작과 끝이 같아요", fontSize = 13.sp, color = Warn)
-                else if (!end.isAfter(start)) Text("밤을 넘겨 다음 날 ${UsageCalc.clock(b.date.atTime(end))}까지예요", fontSize = 13.sp, color = TextMid)
+                push?.let { Text(it.say.text, fontSize = 14.sp, color = Warn) }
+                if (end == start) Text("시작이랑 끝이 같다", fontSize = 13.sp, color = Warn)
+                else if (!end.isAfter(start)) Text("밤 넘겨서 다음 날 ${UsageCalc.clock(b.date.atTime(end))}까지", fontSize = 13.sp, color = TextMid)
             }
         },
         confirmButton = {
-            TextButton(enabled = end != start, onClick = { onSave(b.copy(subject = subject.trim(), start = start, end = end)) }) { Text("저장") }
+            TextButton(enabled = end != start, onClick = {
+                val nb = b.copy(subject = subject.trim(), start = start, end = end)
+                val p = GoalCheck.plan(nb.subject, nb.minutes)
+                if (p != null && push == null) push = p
+                else onSave(nb)
+            }) { Text(if (push != null) "그래도 저장" else "저장") }
         },
         dismissButton = {
             Row {

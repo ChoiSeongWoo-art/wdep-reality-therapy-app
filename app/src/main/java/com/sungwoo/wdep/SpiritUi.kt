@@ -239,7 +239,7 @@ fun SpiritTab(
                     Text(if (showFixes) "접기" else "고쳐 준 말 ${fixes.size}", style = Type.small)
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { fixing = true }, contentPadding = PaddingValues(0.dp)) { Text("이건 아니야", style = Type.small) }
+                TextButton(onClick = { fixing = true }, contentPadding = PaddingValues(0.dp)) { Text("그거 아니거든", style = Type.small) }
             }
         }
         if (showFixes && fixes.isNotEmpty()) VoiceFixesList(fixes, onDelete = { store.deleteVoiceFix(it.at); fixVer++ })
@@ -268,6 +268,7 @@ fun SpiritTab(
         }
 
         ExperimentPanel(store, s.today.date, s.cbt, recent, fixes, onChanged = { dataVer++ })
+        HomeworkPanel(store, s.today.date, s.cbt, fixes, onChanged = { dataVer++ })
         ScriptPanel(store, s.cbt, fixes, onChanged = { dataVer++ })
 
         // 오늘 받은 힘
@@ -275,7 +276,7 @@ fun SpiritTab(
             Text("오늘 받은 힘", style = Type.head)
             Spacer(Modifier.height(8.dp))
             val gains = SpiritCalc.gains(s.today)
-            if (gains.isEmpty()) Text("아직 없어요", style = Type.small)
+            if (gains.isEmpty()) Text("아직 없다. 하나 해라.", style = Type.small)
             gains.forEach { g ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(36.dp).background(PanelHi, CircleShape), contentAlignment = Alignment.Center) {

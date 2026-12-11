@@ -267,7 +267,7 @@ internal fun HabitNudgeScreen(
                 }
                 if (shown < lines.size) Text("…", fontSize = 20.sp, color = TextMid)
                 else TextButton(onClick = { fixing = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("이건 아니야", fontSize = 13.sp, color = TextMid)
+                    Text("그거 아니거든", fontSize = 13.sp, color = TextMid)
                 }
             }
             // 말풍선 꼬리와 정령
@@ -302,8 +302,8 @@ internal fun HabitSection(tick: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("폰 오래 쓰면 정령 나오기", style = Type.head)
-                Text("접근성 권한 필요", style = Type.small)
+                Text("딱 걸림", style = Type.head)
+                Text("폰 오래 쓰면 정령이 나옴 · 접근성 권한 필요", style = Type.small)
             }
             androidx.compose.material3.Switch(checked = on, onCheckedChange = { on = it; store.habitNudge = it })
         }
