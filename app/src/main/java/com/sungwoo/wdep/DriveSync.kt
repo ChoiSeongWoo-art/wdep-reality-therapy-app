@@ -86,6 +86,48 @@ object DriveSync {
         WorkManager.getInstance(ctx).enqueueUniqueWork(WORK_NOW, ExistingWorkPolicy.REPLACE, req)
     }
 
+    /** 심리검사·생애사를 저장하거나 지운 뒤 바로 올린다 (드라이브를 켠 경우에만) */
+    fun runDocsNow(ctx: Context) {
+        if (!Store(ctx).driveEnabled) return
+        val req = OneTimeWorkRequestBuilder<DriveWorker>()
+            .setInputData(workDataOf("docs" to true))
+            .setConstraints(network)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork("driveDocs", ExistingWorkPolicy.REPLACE, req)
+    }
+
+    /** 심리검사·생애사 중 바뀐 것을 'WDEP 기록/심리검사', 'WDEP 기록/생애사'에 올리고, 지운 것은 드라이브에서도 지운다 */
+    suspend fun syncDocs(ctx: Context) {
+        val store = Store(ctx)
+        val trash = store.driveTrash
+        val changed = store.docs().filter { it.uploaded < it.updated }
+        if (trash.isEmpty() && changed.isEmpty()) return
+        val token = token(ctx)
+        withContext(Dispatchers.IO) {
+            trash.forEach { id ->
+                runCatching { http("DELETE", "$API/$id", token) }
+                    .onSuccess { store.driveTrash = store.driveTrash - id }
+                    .onFailure { if (it is DriveError && it.code == 404) store.driveTrash = store.driveTrash - id }
+            }
+            val root = folderId(token, store)
+            for (d in changed) {
+                val folder = folderIn(token, store, BgDoc.folderOf(d.kind), root)
+                d.driveIds.forEach { id -> runCatching { http("DELETE", "$API/$id", token) } }
+                val ids = mutableListOf<String>()
+                ids += create(token, folder, "${d.baseName()}.txt", "text/plain", d.asText().toByteArray())
+                d.files.forEach { f ->
+                    val file = BgFiles.file(ctx, f.stored)
+                    if (file.exists()) ids += create(token, folder, "${d.baseName()} - ${f.name}", f.mime, file.readBytes())
+                }
+                // 올리는 동안 고쳤으면 다음에 다시 올리도록 updated는 그대로 둔다
+                val now = store.docs().firstOrNull { it.id == d.id }
+                if (now == null) store.driveTrash = store.driveTrash + ids
+                else store.saveDoc(now.copy(uploaded = d.updated, driveIds = ids))
+            }
+        }
+    }
+
     /** 그날 기록지를 글로 (드라이브 파일과 'Claude에게 보내기'가 같이 씀) */
     fun dayText(store: Store, date: LocalDate, sleeps: List<Seg>): String =
         Record.dayText(
@@ -180,6 +222,36 @@ object DriveSync {
         http("GET", "$API?q=${q(query)}&spaces=drive&fields=${q("files(id)")}", token)
             .optJSONArray("files")?.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
 
+    /** 'WDEP 기록' 안의 하위 폴더 (심리검사, 생애사) */
+    private fun folderIn(token: String, store: Store, name: String, parent: String): String {
+        val key = "$parent/$name"
+        store.driveFolder(key)?.let { id ->
+            val ok = runCatching { !http("GET", "$API/$id?fields=${q("id,trashed")}", token).optBoolean("trashed") }
+                .getOrDefault(false)
+            if (ok) return id
+        }
+        val id = find(token, "name = '$name' and '$parent' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false")
+            ?: http(
+                "POST", "$API?fields=id", token, "application/json; charset=UTF-8",
+                JSONObject().put("name", name).put("mimeType", "application/vnd.google-apps.folder")
+                    .put("parents", JSONArray().put(parent)).toString().toByteArray(),
+            ).getString("id")
+        store.setDriveFolder(key, id)
+        return id
+    }
+
+    /** 새 파일을 만든다 (글이든 PDF·사진이든). 만든 파일 id */
+    private fun create(token: String, folder: String, name: String, mime: String, data: ByteArray): String {
+        val b = "wdep${System.nanoTime()}"
+        val meta = JSONObject().put("name", name).put("mimeType", mime.substringBefore(";").trim()).put("parents", JSONArray().put(folder))
+        val out = java.io.ByteArrayOutputStream()
+        out.write("--$b\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n--$b\r\nContent-Type: $mime\r\n\r\n".toByteArray())
+        out.write(data)
+        out.write("\r\n--$b--\r\n".toByteArray())
+        return http("POST", "$UPLOAD?uploadType=multipart&fields=id", token, "multipart/related; boundary=$b", out.toByteArray())
+            .getString("id")
+    }
+
     /** 'WDEP 기록' 폴더. 지웠거나 휴지통에 넣었으면 새로 만든다 */
     private fun folderId(token: String, store: Store): String {
         store.driveFolderId?.let { id ->
@@ -206,11 +278,7 @@ object DriveSync {
             )
             return
         }
-        val b = "wdep${System.nanoTime()}"
-        val meta = JSONObject().put("name", name).put("mimeType", "text/plain").put("parents", JSONArray().put(folder))
-        val body = "--$b\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n" +
-            "--$b\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n$text\r\n--$b--\r\n"
-        http("POST", "$UPLOAD?uploadType=multipart&fields=id", token, "multipart/related; boundary=$b", body.toByteArray())
+        create(token, folder, name, "text/plain; charset=UTF-8", text.toByteArray())
     }
 
     /** 실패 이유를 쉬운 말로 */
@@ -241,7 +309,10 @@ class DriveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         val store = Store(applicationContext)
         if (!store.driveEnabled) return Result.success()
         return try {
-            DriveSync.uploadPending(applicationContext, inputData.getBoolean("force", false))
+            if (!inputData.getBoolean("docs", false)) {
+                DriveSync.uploadPending(applicationContext, inputData.getBoolean("force", false))
+            }
+            DriveSync.syncDocs(applicationContext)
             Result.success()
         } catch (e: Exception) {
             store.driveStatus = DriveSync.explain(e)

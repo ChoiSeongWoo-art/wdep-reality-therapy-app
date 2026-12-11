@@ -537,6 +537,8 @@ private fun SettingsTab(tick: Int) {
 
         PlaceSection(tick)
 
+        BgDocsSection(tick)
+
         DriveSection(tick)
 
         Text("기록 백업", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)

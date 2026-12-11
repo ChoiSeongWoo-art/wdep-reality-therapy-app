@@ -385,6 +385,38 @@ class Store(ctx: Context) {
     fun areaCache(key: String): String? = p.getString("area_$key", null)
     fun setAreaCache(key: String, name: String) = p.edit().putString("area_$key", name).apply()
 
+    // ---------- 분석 배경 자료: 내 심리검사, 내 생애사 (민감한 정보. 휴대폰 안에 두고, 드라이브를 켠 경우에만 올림) ----------
+    fun docs(): List<BgDoc> {
+        val a = runCatching { JSONArray(p.getString("bgDocs", "[]")!!) }.getOrDefault(JSONArray())
+        return (0 until a.length()).mapNotNull { runCatching { BgDoc.from(a.getJSONObject(it)) }.getOrNull() }
+    }
+
+    @Synchronized
+    fun saveDoc(d: BgDoc) {
+        val a = JSONArray()
+        (docs().filter { it.id != d.id } + d).sortedBy { it.id }.forEach { a.put(it.toJson()) }
+        p.edit().putString("bgDocs", a.toString()).apply()
+    }
+
+    /** 지우면 드라이브에 올린 파일도 다음 올리기 때 지운다 */
+    @Synchronized
+    fun deleteDoc(id: Long) {
+        val gone = docs().firstOrNull { it.id == id } ?: return
+        driveTrash = driveTrash + gone.driveIds
+        val a = JSONArray()
+        docs().filter { it.id != id }.forEach { a.put(it.toJson()) }
+        p.edit().putString("bgDocs", a.toString()).apply()
+    }
+
+    /** 드라이브에서 지울 파일 id */
+    var driveTrash: List<String>
+        get() = runCatching { JSONArray(p.getString("driveTrash", "[]")!!) }.getOrNull().strings()
+        set(v) = p.edit().putString("driveTrash", JSONArray(v.distinct()).toString()).apply()
+
+    fun driveFolder(key: String): String? = p.getString("driveFolder_$key", null)
+    fun setDriveFolder(key: String, id: String?) =
+        if (id == null) p.edit().remove("driveFolder_$key").apply() else p.edit().putString("driveFolder_$key", id).apply()
+
     // ---------- 구글 드라이브로 매일 기록 보내기 ----------
     var driveEnabled: Boolean
         get() = p.getBoolean("driveEnabled", false)
