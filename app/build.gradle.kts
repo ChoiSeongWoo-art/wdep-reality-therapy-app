@@ -60,4 +60,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.health.connect:connect-client:1.1.0")
     testImplementation("junit:junit:4.13.2")
+    // 안드로이드의 org.json 은 단위 테스트에서 비어 있어서, 테스트에만 실제 라이브러리를 넣는다
+    testImplementation("org.json:json:20240303")
 }
