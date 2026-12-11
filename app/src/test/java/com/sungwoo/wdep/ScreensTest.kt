@@ -196,6 +196,7 @@ class ScreensTest {
             targets.firstOrNull(::has)?.let { return it }
             when {
                 has("이따가") -> press("이따가")
+                has("해 볼게") -> press("해 볼게")
                 has("알았어") -> press("알았어")
                 else -> return null
             }

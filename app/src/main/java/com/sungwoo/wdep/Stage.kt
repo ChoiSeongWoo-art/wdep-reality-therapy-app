@@ -457,7 +457,7 @@ fun AboutScreen(tick: Int) {
         val r = read
         Text(
             when {
-                r?.lifeQuote != null && r.theme != null -> "지난 이야기에 '${r.lifeQuote}' 적었잖아. 요즘 네가 쓰는 '${r.theme.belief}'는 말이랑 이어져 있는 것 같거든? 그래서 내가 자꾸 그 얘기 하는 거다."
+                r?.lifeQuote != null && r.theme != null -> "네가 써 둔 거에 '${r.lifeQuote}' 있잖아. 요즘 네가 쓰는 '${r.theme.belief}'는 말이랑 이어져 있는 것 같거든? 그래서 내가 자꾸 그 얘기 하는 거다."
                 docs.isEmpty() -> "심리검사 결과나 지난 이야기 넣어 주면 내가 너를 더 잘 안다. 네 말 그대로 기억해 둘게."
                 else -> "여기 적어 준 거 다 읽었다. 네 믿음이랑 옛 각본 얘기할 때 이거 같이 본다."
             }, style = Type.body,

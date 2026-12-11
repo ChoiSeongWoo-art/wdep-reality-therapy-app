@@ -274,7 +274,7 @@ object Cbt {
     // ───────── 옛 각본과 새 결정 ─────────
 
     fun scriptLine(t: Theme, lifeQuote: String?): Say {
-        val life = if (lifeQuote != null) "지난 이야기에 ${HabitCalc.quoteRago(lifeQuote)} 적었잖아. " else ""
+        val life = if (lifeQuote != null) "네가 써 둔 거에 ${HabitCalc.quoteRago(lifeQuote)} 적었잖아. " else ""
         return Say("script.old" + if (lifeQuote != null) ".life" else "",
             "${life}내가 보기엔 너 어릴 때부터 '${t.early}'는 말을 달고 살았다. 그래서 '${t.script}'는 각본을 혼자 써 놓은 거고. 네가 쓴 거니까 네가 고쳐 써라.",
             buildMap { put("early", t.early); put("script", t.script); if (lifeQuote != null) put("life", lifeQuote) })
