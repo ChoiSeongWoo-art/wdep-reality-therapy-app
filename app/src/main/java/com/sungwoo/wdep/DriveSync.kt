@@ -91,6 +91,7 @@ object DriveSync {
         Record.dayText(
             date, store.moodDay(date), store.usage(date), sleeps,
             store.studyAll(), store.dailyStudy(date), store.notes(date), store.heart(date),
+            store.move(date), store.placePoints(), store.namedPlaces(),
         )
 
     /** 올리지 못한 날부터 어제까지 올린다. force = 어제 것을 다시 올림 */
@@ -105,9 +106,10 @@ object DriveSync {
 
         val token = token(ctx)
         val sleeps = loadSleeps(ctx, store)
+        runCatching { Places.fillAreas(ctx) }
         // 워치 심박을 다시 읽어 남겨 둔다. 밤에 못 읽으면 화면에서 읽어 둔 것을 쓴다
         runCatching {
-            if (HeartRepo.ready(SleepRepo.granted(ctx))) {
+            if (HeartRepo.anyReady(SleepRepo.granted(ctx))) {
                 HeartRepo.load(ctx, generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(yesterday) }.toList())
             }
         }

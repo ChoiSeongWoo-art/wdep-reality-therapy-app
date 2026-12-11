@@ -25,6 +25,9 @@ object Record {
         dailyStudy: Int?,
         notes: List<Note>,
         heart: HeartDay? = null,
+        move: MoveDay? = null,
+        points: List<PlacePoint> = emptyList(),
+        named: List<NamedPlace> = emptyList(),
     ): String = buildString {
         appendLine("WDEP 활동-기분기록지 $date (${dayName(date)})")
         appendLine("기록지 하루: 오전 6시부터 다음 날 오전 6시까지")
@@ -52,6 +55,11 @@ object Record {
         } else {
             appendLine("심박: 기록 없음")
         }
+        if (move != null) {
+            appendLine("걸음: 모두 ${move.steps.sum()}걸음 (워치)")
+            if (move.exercises.isNotEmpty()) appendLine("워치 운동: " + move.exercises.joinToString(", ") { "${it.name} ${durText(it.minutes)}" })
+        }
+        appendLine("장소: 정확한 위치 대신 이름 붙인 곳이나 동네 이름만 적었어요.")
         appendLine()
         appendLine("[시간 순서]")
 
@@ -60,7 +68,7 @@ object Record {
         for (slot in 0 until 24) {
             val e = entries[slot]
             val own = e?.act?.takeIf { it.isNotBlank() }
-            val auto = UsageCalc.autoFor(usage, sleeps, date, slot, studies)
+            val auto = UsageCalc.autoFor(usage, sleeps, date, slot, studies, move)
             val mood = e?.mood?.takeIf { it.isNotBlank() }?.let { if (e.level in 0..10) "$it(${e.level})" else it }
             val phone = usage?.hours?.getOrElse(slot) { 0 } ?: 0
             val study = maxOf(usage?.study?.getOrElse(slot) { 0 } ?: 0, UsageCalc.overlapMin(studies, date, slot))
@@ -68,7 +76,10 @@ object Record {
             val slotNotes = bySlot[slot].orEmpty().sortedBy { it.time }
             val hr = HeartCalc.heartText(heart, slot)
             val stress = HeartCalc.stressText(heart, slot)
-            if (own == null && auto == null && mood == null && slotNotes.isEmpty() && hr == null) continue
+            val stepN = move?.steps?.getOrElse(slot) { 0 } ?: 0
+            val ownPlace = e?.place?.takeIf { it.isNotBlank() }
+            val place = ownPlace ?: MoveCalc.placeFor(points, named, date, slot, move, usage?.hours?.getOrElse(slot) { 0 })
+            if (own == null && auto == null && mood == null && slotNotes.isEmpty() && hr == null && stepN == 0 && place == null) continue
 
             wrote++
             appendLine()
@@ -77,6 +88,7 @@ object Record {
                 own != null -> appendLine("- 활동: $own (직접 적음)")
                 auto != null -> appendLine("- 활동: $auto (자동)")
             }
+            if (place != null) appendLine("- 장소: $place" + if (ownPlace != null) " (직접 적음)" else "")
             if (mood != null) appendLine("- 기분(강도): $mood")
             val autos = buildList {
                 if (phone > 0) add("폰 사용 ${phone}분")
@@ -84,6 +96,7 @@ object Record {
                 if (study > 0) add("공부 ${study}분")
             }
             if (autos.isNotEmpty()) appendLine("- 자동 기록: ${autos.joinToString(", ")}")
+            if (stepN > 0) appendLine("- 걸음: $stepN")
             if (hr != null) appendLine("- 심박(평균/최고): $hr")
             if (stress != null) appendLine("- 스트레스 대신: $stress")
             slotNotes.forEach { n ->

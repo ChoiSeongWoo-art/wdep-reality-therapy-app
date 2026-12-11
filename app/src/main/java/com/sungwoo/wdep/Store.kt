@@ -273,7 +273,7 @@ class Store(ctx: Context) {
         val o = moodAll().optJSONObject(date.toString()) ?: return emptyMap()
         return o.keys().asSequence().mapNotNull { k ->
             val e = o.optJSONObject(k) ?: return@mapNotNull null
-            k.toIntOrNull()?.let { it to SlotEntry(e.optString("act"), e.optString("mood"), e.optInt("level", -1)) }
+            k.toIntOrNull()?.let { it to SlotEntry(e.optString("act"), e.optString("mood"), e.optInt("level", -1), e.optString("place")) }
         }.toMap()
     }
 
@@ -282,7 +282,10 @@ class Store(ctx: Context) {
         val all = moodAll()
         val day = all.optJSONObject(date.toString()) ?: JSONObject()
         if (e.isEmpty()) day.remove(slot.toString())
-        else day.put(slot.toString(), JSONObject().put("act", e.act.trim()).put("mood", e.mood.trim()).put("level", e.level))
+        else day.put(
+            slot.toString(),
+            JSONObject().put("act", e.act.trim()).put("mood", e.mood.trim()).put("level", e.level).put("place", e.place.trim())
+        )
         if (day.length() == 0) all.remove(date.toString()) else all.put(date.toString(), day)
         p.edit().putString("moodLog", all.toString()).apply()
     }
@@ -323,6 +326,64 @@ class Store(ctx: Context) {
         all.keys().asSequence().toList().filter { it < cut }.forEach { all.remove(it) }
         p.edit().putString("heart", all.toString()).apply()
     }
+
+    // ---------- 걸음 수·워치 운동 (칸마다). 휴대폰 안에 남겨 둠 ----------
+    private fun moveAll(): JSONObject = runCatching { JSONObject(p.getString("move", "{}")!!) }.getOrDefault(JSONObject())
+
+    fun move(date: LocalDate): MoveDay? =
+        moveAll().optJSONObject(date.toString())?.let { runCatching { MoveDay.from(it) }.getOrNull() }
+
+    fun saveMove(m: MoveDay) {
+        val all = moveAll()
+        all.put(m.date, m.toJson())
+        val cut = LocalDate.now().minusDays(60).toString()
+        all.keys().asSequence().toList().filter { it < cut }.forEach { all.remove(it) }
+        p.edit().putString("move", all.toString()).apply()
+    }
+
+    // ---------- 위치 기록 (정확한 좌표는 휴대폰 안에만. 기록지·드라이브에는 장소 이름만) ----------
+    var placeEnabled: Boolean
+        get() = p.getBoolean("placeEnabled", false)
+        set(v) = p.edit().putBoolean("placeEnabled", v).apply()
+
+    fun placePoints(): List<PlacePoint> {
+        val a = runCatching { JSONArray(p.getString("placePoints", "[]")!!) }.getOrDefault(JSONArray())
+        return (0 until a.length()).mapNotNull { i ->
+            runCatching {
+                val o = a.getJSONObject(i)
+                PlacePoint(LocalDateTime.parse(o.getString("t")), o.getDouble("lat"), o.getDouble("lon"), o.optString("area"))
+            }.getOrNull()
+        }
+    }
+
+    fun savePlacePoints(points: List<PlacePoint>) {
+        val keep = LocalDateTime.now().minusDays(60)
+        val a = JSONArray()
+        points.filter { it.time.isAfter(keep) }.sortedBy { it.time }.distinctBy { it.time to (it.lat to it.lon) }.forEach {
+            a.put(JSONObject().put("t", it.time.withNano(0).toString()).put("lat", it.lat).put("lon", it.lon).put("area", it.area))
+        }
+        p.edit().putString("placePoints", a.toString()).apply()
+    }
+
+    @Synchronized
+    fun addPlacePoints(more: List<PlacePoint>) = savePlacePoints(placePoints() + more)
+
+    fun namedPlaces(): List<NamedPlace> {
+        val a = runCatching { JSONArray(p.getString("namedPlaces", "[]")!!) }.getOrDefault(JSONArray())
+        return (0 until a.length()).mapNotNull { i ->
+            runCatching { val o = a.getJSONObject(i); NamedPlace(o.getString("name"), o.getDouble("lat"), o.getDouble("lon")) }.getOrNull()
+        }
+    }
+
+    fun saveNamedPlaces(list: List<NamedPlace>) {
+        val a = JSONArray()
+        list.forEach { a.put(JSONObject().put("name", it.name).put("lat", it.lat).put("lon", it.lon)) }
+        p.edit().putString("namedPlaces", a.toString()).apply()
+    }
+
+    /** 좌표 → 동네 이름 (약 200m 칸으로 묶어 한 번 찾은 이름은 다시 찾지 않음) */
+    fun areaCache(key: String): String? = p.getString("area_$key", null)
+    fun setAreaCache(key: String, name: String) = p.edit().putString("area_$key", name).apply()
 
     // ---------- 구글 드라이브로 매일 기록 보내기 ----------
     var driveEnabled: Boolean
@@ -438,8 +499,13 @@ class Store(ctx: Context) {
 fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { getString(it) }
 
 /** 기록지 한 칸. act가 비어 있으면 폰 사용 기록으로 자동으로 채운다. level -1 = 강도 안 적음 */
-data class SlotEntry(val act: String, val mood: String, val level: Int) {
-    fun isEmpty() = act.isBlank() && mood.isBlank()
+data class SlotEntry(
+    val act: String,
+    val mood: String,
+    val level: Int,
+    val place: String = "",   // 직접 고친 장소 ("" = 자동)
+) {
+    fun isEmpty() = act.isBlank() && mood.isBlank() && place.isBlank()
 }
 
 /**

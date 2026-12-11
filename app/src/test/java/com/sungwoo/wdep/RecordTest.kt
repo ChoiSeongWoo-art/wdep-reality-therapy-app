@@ -64,4 +64,34 @@ class RecordTest {
         assertEquals(58, HeartCalc.baseline(listOf(57, 58, 61), emptyList()))
         assertEquals(0, HeartCalc.baseline(emptyList(), listOf(70, 80)))
     }
+
+    @Test fun exerciseFillsActivity() {
+        val s = LocalDateTime.of(2026, 12, 11, 19, 30)
+        val move = MoveDay(
+            "2026-12-11", List(24) { if (it == 13) 1200 else 0 },
+            listOf(Exercise(s, s.plusMinutes(50), "웨이트 트레이닝", kcal = 320, avgHr = 112, place = "관악구 보라매동")),
+        )
+        assertEquals("웨이트 트레이닝 50분 (평균 심박 112, 320kcal, 관악구 보라매동)", MoveCalc.exerciseText(move, day, 13))
+        assertEquals("웨이트 트레이닝 계속", MoveCalc.exerciseText(move, day, 14))
+        assertEquals("웨이트 트레이닝 50분 (평균 심박 112, 320kcal, 관악구 보라매동)", UsageCalc.autoFor(null, emptyList(), day, 13, emptyList(), move))
+        val text = Record.dayText(day, emptyMap(), null, emptyList(), emptyList(), null, emptyList(), move = move)
+        assertTrue(text.contains("오후 7-8시\n- 활동: 웨이트 트레이닝 50분 (평균 심박 112, 320kcal, 관악구 보라매동) (자동)\n- 장소: 관악구 보라매동"))
+        assertTrue(text.contains("- 걸음: 1200"))
+    }
+
+    @Test fun placesUseNamesAndPhoneLeftHome() {
+        val home = NamedPlace("집", 37.4840, 126.9290)
+        val pts = listOf(
+            PlacePoint(LocalDateTime.of(2026, 12, 11, 8, 0), 37.4841, 126.9291, "관악구 신림동"),
+            PlacePoint(LocalDateTime.of(2026, 12, 11, 10, 20), 37.4600, 126.9500, "관악구 대학동"),
+        )
+        assertEquals("집", MoveCalc.placeText(pts, listOf(home), day, 3))              // 오전 9-10시: 집에 있었음
+        assertEquals("집 → 관악구 대학동", MoveCalc.placeText(pts, listOf(home), day, 4))  // 오전 10-11시: 옮김
+        assertEquals("관악구 신림동", MoveCalc.placeText(pts, emptyList(), day, 3))
+        // 폰은 집에서 안 움직이고 안 썼는데 워치 걸음이 많으면 폰 없이 나간 것
+        val move = MoveDay("2026-12-11", List(24) { if (it == 7) 2400 else 0 }, emptyList())
+        assertEquals(MoveCalc.AWAY, MoveCalc.placeFor(pts, listOf(home), day, 7, move, 0))
+        assertEquals("관악구 대학동", MoveCalc.placeFor(pts, emptyList(), day, 7, move, 12))
+        assertTrue(MoveCalc.distance(37.4840, 126.9290, 37.4841, 126.9291) < 20)
+    }
 }

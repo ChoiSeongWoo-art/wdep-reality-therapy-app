@@ -17,6 +17,14 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 기록하기: 동네 이름만 (처음 쓸 때 물어봄) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- 위치 기록 (설정에서 켤 때만 물어봄): 큰 이동이 있을 때 머문 곳 -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- 걸음 수·워치 운동 -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE_ROUTES" />
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
     <!-- 활동-기분기록지: 어떤 앱을 언제 얼마나 썼는지 (사용자가 설정에서 직접 켜야 함) -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
@@ -86,6 +94,10 @@
 
         <receiver
             android:name=".BedtimeReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".LocationReceiver"
             android:exported="false" />
 
         <receiver

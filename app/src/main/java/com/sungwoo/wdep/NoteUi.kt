@@ -1,7 +1,6 @@
 package com.sungwoo.wdep
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
@@ -9,9 +8,6 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
-import android.location.Address
-import android.location.Geocoder
-import android.location.LocationManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -45,7 +41,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDateTime
-import java.util.Locale
 
 /** 기록하기에 붙인 사진. 앱 안 저장 공간에만 둔다 (드라이브로 보내지 않음) */
 object Photos {
@@ -80,53 +75,6 @@ object Photos {
     fun delete(ctx: Context, name: String) {
         if (name.isNotBlank()) runCatching { file(ctx, name).delete() }
     }
-}
-
-/** 지금 있는 곳의 동네 이름. 좌표는 저장하지 않고 이름만 쓴다 */
-object Places {
-    fun granted(ctx: Context) =
-        ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-    @SuppressLint("MissingPermission")
-    fun lookup(ctx: Context, done: (String?) -> Unit) {
-        val lm = ctx.getSystemService(LocationManager::class.java)
-        val provider = when {
-            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            else -> { done(null); return }
-        }
-        try {
-            lm.getCurrentLocation(provider, null, ctx.mainExecutor) { loc ->
-                val l = loc ?: runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
-                if (l == null) done(null) else name(ctx, l.latitude, l.longitude, done)
-            }
-        } catch (_: Exception) {
-            done(null)
-        }
-    }
-
-    private fun name(ctx: Context, lat: Double, lon: Double, done: (String?) -> Unit) {
-        if (!Geocoder.isPresent()) { done(null); return }
-        try {
-            Geocoder(ctx, Locale.KOREA).getFromLocation(lat, lon, 1, object : Geocoder.GeocodeListener {
-                override fun onGeocode(list: MutableList<Address>) {
-                    val n = list.firstOrNull()?.let { short(it) }
-                    ctx.mainExecutor.execute { done(n) }
-                }
-
-                override fun onError(message: String?) {
-                    ctx.mainExecutor.execute { done(null) }
-                }
-            })
-        } catch (_: Exception) {
-            done(null)
-        }
-    }
-
-    /** "서울특별시 관악구 신림동"처럼 동네까지만 */
-    private fun short(a: Address): String? =
-        listOfNotNull(a.locality ?: a.adminArea, a.subLocality, a.thoroughfare)
-            .filter { it.isNotBlank() }.distinct().joinToString(" ").ifBlank { null }
 }
 
 /**

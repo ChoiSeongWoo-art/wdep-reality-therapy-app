@@ -237,15 +237,19 @@ object UsageCalc {
     fun autoFor(
         day: DaySummary?, sleeps: List<Seg>, date: java.time.LocalDate, slot: Int,
         studies: List<Seg> = emptyList(),
+        move: MoveDay? = null,
     ): String? {
         val sleep = sleepText(sleeps, date, slot)
         val phone = autoText(day, slot, overlapMin(studies, date, slot))
-        return when {
+        val base = when {
             sleep == null -> phone
             sleep == "잠 자기" || phone == null -> sleep
             sleep.endsWith("일어나기") -> "$sleep, $phone"
             else -> "$phone, $sleep"
         }
+        // 워치로 한 운동은 맨 앞에
+        val ex = MoveCalc.exerciseText(move, date, slot)
+        return listOfNotNull(ex, base).joinToString(", ").ifBlank { null }
     }
 }
 

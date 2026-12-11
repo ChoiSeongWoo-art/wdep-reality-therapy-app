@@ -107,5 +107,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         Bedtime.scheduleNext(ctx)
         Usage.snapshotLater(ctx)
+        // 휴대폰을 켜거나 앱을 업데이트하면 위치 기록 요청이 풀려서 다시 건다
+        PlaceTracker.ensure(ctx)
     }
 }

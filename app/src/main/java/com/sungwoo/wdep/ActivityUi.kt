@@ -79,8 +79,11 @@ fun ActivityTab(tick: Int) {
         // 밤에 드라이브로 올릴 때 헬스 커넥트를 못 읽을 수 있어서 남겨 둔다
         if (sleeps.isNotEmpty()) withContext(Dispatchers.IO) { store.sleepCache = sleeps }
         // 워치 심박: 최근 8일을 읽어 휴대폰 안에 남겨 둔다 (기록지는 남겨 둔 것을 보여 줌)
-        heartReady = granted == null || HeartRepo.ready(granted)
-        if (granted != null && HeartRepo.ready(granted)) {
+        heartReady = granted == null || granted.containsAll(WATCH_CORE)
+        // 위치 기록이 켜져 있으면 다시 걸어 두고, 동네 이름이 빈 기록을 채운다
+        PlaceTracker.ensure(ctx)
+        withContext(Dispatchers.IO) { runCatching { Places.fillAreas(ctx) } }
+        if (granted != null && HeartRepo.anyReady(granted)) {
             withContext(Dispatchers.IO) {
                 val today = Usage.sheetToday()
                 runCatching { HeartRepo.load(ctx, (7 downTo 0).map { today.minusDays(it.toLong()) }) }
@@ -99,8 +102,8 @@ fun ActivityTab(tick: Int) {
             Text("무슨 활동을 했고 그때 어떤 기분이었는지 적어요. 칸을 누르면 고칠 수 있어요. 옆으로 밀면 다른 날이에요.", fontSize = 13.sp, color = Color.Gray)
             if (!access) UsageBanner { Usage.openSettings(ctx) }
             if (!sleepReady) Text("잠든 시각과 일어난 시각을 워치 기록으로 채우려면 '수면' 탭에서 '수면 기록 읽기 허용'을 눌러 주세요.", fontSize = 12.sp, color = Warn)
-            if (!heartReady) TextButton(onClick = { heartLauncher.launch(HEART_PERMS) }, contentPadding = PaddingValues(0.dp)) {
-                Text("워치 심박을 기록지에 넣으려면 여기를 눌러 '심박수' 읽기를 허용해 주세요.", fontSize = 12.sp, color = Warn)
+            if (!heartReady) TextButton(onClick = { heartLauncher.launch(WATCH_PERMS) }, contentPadding = PaddingValues(0.dp)) {
+                Text("워치 심박·걸음·운동을 기록지에 넣으려면 여기를 눌러 읽기를 허용해 주세요.", fontSize = 12.sp, color = Warn)
             }
         }
         HorizontalPager(state = pager, modifier = Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
@@ -135,6 +138,9 @@ private fun DaySheet(
     var edits by remember { mutableIntStateOf(0) }
     val usage = remember(date, ver) { store.usage(date) }
     val heart = remember(date, ver) { store.heart(date) }
+    val move = remember(date, ver) { store.move(date) }
+    val points = remember(date, ver) { store.placePoints() }
+    val named = remember(date, ver, edits) { store.namedPlaces() }
     val entries = remember(date, edits) { store.moodDay(date) }
     val notes = remember(date, edits) { store.notes(date) }
     val studies = remember(date, edits, ver) { store.studyAll() }
@@ -177,12 +183,15 @@ private fun DaySheet(
         }
         items(24) { slot ->
             val e = entries[slot]
-            val auto = if (e?.act.isNullOrBlank()) UsageCalc.autoFor(usage, sleeps, date, slot, studies) else null
+            val auto = if (e?.act.isNullOrBlank()) UsageCalc.autoFor(usage, sleeps, date, slot, studies, move) else null
             val hour = (UsageCalc.SHEET_START_HOUR + slot) % 24
             val slotNotes = notes.filter { UsageCalc.slotOf(it.time) == slot }
             SlotRow(
                 notes = slotNotes.map { "✎ ${UsageCalc.clock(it.time)} ${it.text.replace('\n', ' ')}" },
                 heart = HeartCalc.heartText(heart, slot),
+                steps = move?.steps?.getOrElse(slot) { 0 } ?: 0,
+                place = e?.place?.takeIf { it.isNotBlank() }
+                    ?: MoveCalc.placeFor(points, named, date, slot, move, usage?.hours?.getOrElse(slot) { 0 }),
                 stress = HeartCalc.stressText(heart, slot),
                 label = UsageCalc.slotLabel(slot),
                 act = e?.act?.takeIf { it.isNotBlank() } ?: auto ?: "",
@@ -230,8 +239,11 @@ private fun DaySheet(
         val e = entries[slot]
         SlotDialog(
             title = "${nightLabel(date)} ${UsageCalc.slotLabel(slot)}시",
-            auto = UsageCalc.autoFor(usage, sleeps, date, slot, studies),
+            auto = UsageCalc.autoFor(usage, sleeps, date, slot, studies, move),
             start = e ?: SlotEntry("", "", -1),
+            autoPlace = MoveCalc.placeFor(points, named, date, slot, move, usage?.hours?.getOrElse(slot) { 0 }),
+            namePoint = slotPoint(points, date, slot),
+            onName = { name, p -> store.saveNamedPlaces(named.filter { it.name != name } + NamedPlace(name, p.lat, p.lon)); edits++ },
             notes = notes.filter { UsageCalc.slotOf(it.time) == slot },
             onEditNote = { n -> editing = null; noteOpen = n to false },
             onDismiss = { editing = null },
@@ -265,6 +277,7 @@ private fun SlotRow(
     label: String, act: String, isAuto: Boolean, isStudy: Boolean, mood: String,
     bedtime: Boolean, future: Boolean, onClick: () -> Unit,
     notes: List<String> = emptyList(), heart: String? = null, stress: String? = null,
+    steps: Int = 0, place: String? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 44.dp)
@@ -275,6 +288,7 @@ private fun SlotRow(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(label, fontSize = 12.sp, color = if (bedtime) Color.White else Color.DarkGray, textAlign = TextAlign.Center)
                 if (heart != null) Text("♥$heart", fontSize = 10.sp, color = if (bedtime) Color.White else Warn)
+                if (steps > 0) Text("걸음 $steps", fontSize = 10.sp, color = if (bedtime) Color.White else Color.DarkGray)
                 if (stress != null) Text(
                     if (stress.startsWith("HRV")) stress else "↑" + stress.substringAfter("+"),
                     fontSize = 10.sp, color = if (bedtime) Color.White else Warn
@@ -292,6 +306,7 @@ private fun SlotRow(
                     fontSize = 13.sp, color = if (act.isEmpty()) Color.LightGray else Ink
                 )
                 notes.forEach { Text(it, fontSize = 12.sp, color = Accent, maxLines = 2) }
+                if (place != null) Text("📍 $place", fontSize = 11.sp, color = Color.Gray, maxLines = 1)
             }
         }
         Box(
@@ -309,8 +324,12 @@ private fun SlotDialog(
     title: String, auto: String?, start: SlotEntry,
     onDismiss: () -> Unit, onSave: (SlotEntry) -> Unit,
     notes: List<Note> = emptyList(), onEditNote: (Note) -> Unit = {},
+    autoPlace: String? = null, namePoint: PlacePoint? = null, onName: (String, PlacePoint) -> Unit = { _, _ -> },
 ) {
     var act by remember { mutableStateOf(start.act.ifBlank { auto ?: "" }) }
+    var place by remember { mutableStateOf(start.place) }
+    var naming by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
     var mood by remember { mutableStateOf(start.mood) }
     var level by remember { mutableFloatStateOf(if (start.level in 0..10) start.level.toFloat() else 5f) }
     AlertDialog(
@@ -324,6 +343,24 @@ private fun SlotDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (auto != null) Text("자동 기록: $auto", fontSize = 12.sp, color = Accent)
+                OutlinedTextField(
+                    value = place, onValueChange = { place = it },
+                    label = { Text("장소 (비우면 자동)") }, placeholder = { Text(autoPlace ?: "예: 도서관") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+                if (namePoint != null && !naming) TextButton(onClick = { naming = true }, contentPadding = PaddingValues(0.dp)) {
+                    Text("이 시간에 있던 곳에 이름 붙이기 (예: 집, 도서관)", fontSize = 12.sp)
+                }
+                if (naming && namePoint != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = newName, onValueChange = { newName = it.take(20) },
+                        label = { Text("장소 이름") }, singleLine = true, modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        if (newName.isNotBlank()) onName(newName.trim(), namePoint)
+                        naming = false
+                    }) { Text("저장") }
+                }
                 notes.forEach { n ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -351,12 +388,12 @@ private fun SlotDialog(
             TextButton(onClick = {
                 // 자동으로 채운 글을 그대로 두면 '자동' 칸으로 남긴다 (나중에 기록이 늘어도 따라 바뀜)
                 val keepAuto = auto != null && act.trim() == auto
-                onSave(SlotEntry(if (keepAuto) "" else act, mood, if (mood.isBlank()) -1 else level.toInt()))
+                onSave(SlotEntry(if (keepAuto) "" else act, mood, if (mood.isBlank()) -1 else level.toInt(), place))
             }) { Text("저장") }
         },
         dismissButton = {
             Row {
-                if (start.act.isNotBlank() || start.mood.isNotBlank()) {
+                if (!start.isEmpty()) {
                     TextButton(onClick = { onSave(SlotEntry("", "", -1)) }) { Text("칸 비우기", color = Warn) }
                 }
                 TextButton(onClick = onDismiss) { Text("취소") }
@@ -391,6 +428,15 @@ private fun WeekReview(sunday: LocalDate, store: Store) {
             }
         }
     }
+}
+
+/** 그 칸에 있던 곳의 위치 한 점 (칸 안의 마지막 기록, 없으면 칸이 시작할 때 있던 곳) */
+private fun slotPoint(points: List<PlacePoint>, date: LocalDate, slot: Int): PlacePoint? {
+    val from = date.atTime(UsageCalc.SHEET_START_HOUR, 0).plusHours(slot.toLong())
+    val to = from.plusHours(1)
+    val sorted = points.sortedBy { it.time }
+    return sorted.lastOrNull { !it.time.isBefore(from) && it.time.isBefore(to) }
+        ?: sorted.lastOrNull { it.time.isBefore(from) && it.time.isAfter(from.minusHours(12)) }
 }
 
 /** 그 기록지 날(오전 6시 ~ 다음 날 오전 6시)과 겹치는 공부 기록 */
