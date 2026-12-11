@@ -147,7 +147,7 @@ fun StageScreen(
         }
         if (step != null) { coached = true; reply = Beat(BeatKind.COACH, step.say, listOf("그렇게 할게", "내가 고칠게")); return }
         // 같이 고쳐서 통과하면 먼저 '그래, 이 정도면 된다.'
-        fun passed(x: Say) = if (coached) x.copy(key = x.key + ".ok", text = GoalCheck.OK.text + " " + x.text) else x
+        fun passed(x: Say) = if (coached) x.copy(key = x.key + ".ok", text = GoalCheck.OK.text + " " + x.text.removePrefix("좋아, ")) else x
         when (mode) {
             Mode.HOMEWORK -> {
                 store.homework = Homework(System.currentTimeMillis(), today, habit?.habit ?: "그 버릇", text)
