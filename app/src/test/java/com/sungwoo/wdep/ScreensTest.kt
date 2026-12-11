@@ -194,28 +194,29 @@ class ScreensTest {
         rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeRight(startX = left + 40f, endX = right - 40f) }
         rule.waitForIdle()
         shot("04-기록지-오전")
-        repeat(2) {
-            rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = top + bottom * 0.15f) }
-            rule.waitForIdle()
+        // 화면에 보이는 날의 기록지 목록 (옆 날짜 목록은 화면 밖에 있음)
+        fun sheet(): SemanticsNodeInteraction {
+            val all = rule.onAllNodes(hasScrollToIndexAction() and hasAnyAncestor(hasScrollToIndexAction()))
+            val i = all.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.left in -5f..5f }
+            return all[i]
         }
+        sheet().performScrollToIndex(11)   // 오후 4시 칸부터
         shot("05-기록지-오후")
-        repeat(2) {
-            rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = top + bottom * 0.15f) }
-            rule.waitForIdle()
-        }
+        sheet().performScrollToIndex(17)   // 오후 10시 칸부터
         shot("06-기록지-밤")
 
         // 4. 설정: 분석 배경 자료와 드라이브
         tab("설정")
-        rule.onNodeWithText("분석 배경 자료").performScrollTo()
+        rule.onNodeWithText("구글 드라이브로 매일 기록 보내기").performScrollTo()
+        runCatching { rule.onNodeWithText("어제 기록 지금 보내기").performScrollTo() }
         shot("08-설정-배경자료-드라이브")
-        rule.onNodeWithText("내 심리검사").performClick()
+        rule.onNodeWithText("내 심리검사").performScrollTo().performClick()
         dialogShot("09-내심리검사")
         rule.onNodeWithText("TCI").performClick()
         dialogShot("10-심리검사-고치기")
         rule.onNodeWithText("취소").performClick()
         rule.onNodeWithText("←").performClick()
-        rule.onNodeWithText("내 생애사").performClick()
+        rule.onNodeWithText("내 생애사").performScrollTo().performClick()
         dialogShot("11-내생애사")
         rule.onNodeWithText("+ 생애사 넣기").performClick()
         dialogShot("12-생애사-새로쓰기")
