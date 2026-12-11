@@ -54,6 +54,7 @@ tasks.withType<Test>().configureEach {
     if (name.contains("Release")) exclude("**/ScreensTest*")
     // Robolectric 에서 화면을 그림으로 뜨려면 필요
     systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+    testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
 kotlin {

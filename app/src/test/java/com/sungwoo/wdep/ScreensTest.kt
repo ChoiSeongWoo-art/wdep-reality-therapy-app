@@ -3,8 +3,10 @@ package com.sungwoo.wdep
 import android.app.AppOpsManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.view.WindowManager
 import android.os.Process
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -51,14 +53,34 @@ class ScreensTest {
         seed(Store(ctx))
     }
 
-    private fun save(name: String, node: SemanticsNodeInteraction) {
+    /** 화면에 떠 있는 창(앱 화면, 대화 상자)들. 아래 창부터 */
+    private fun windows(): List<View> {
+        val g = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)
+        val f = g.javaClass.getDeclaredField("mViews").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        return (f.get(g) as List<View>).filter { it.visibility == View.VISIBLE && it.width > 0 }
+    }
+
+    /** 떠 있는 창을 차례로 겹쳐 그려서 PNG로 저장 */
+    private fun shot(name: String) {
         rule.waitForIdle()
-        val bmp = node.captureToImage().asAndroidBitmap()
+        val ws = windows()
+        val base = ws.first()
+        val bmp = Bitmap.createBitmap(base.width, base.height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(android.graphics.Color.WHITE)
+        ws.forEachIndexed { i, v ->
+            val lp = v.layoutParams as? WindowManager.LayoutParams
+            if (i > 0 && lp != null && lp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND != 0) {
+                c.drawColor(android.graphics.Color.argb((lp.dimAmount * 255).toInt(), 0, 0, 0))
+            }
+            val loc = IntArray(2).also { v.getLocationOnScreen(it) }
+            c.save(); c.translate(loc[0].toFloat(), loc[1].toFloat()); v.draw(c); c.restore()
+        }
         FileOutputStream(File(out, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun shot(name: String) = save(name, rule.onAllNodes(isRoot()).onFirst())
-    private fun dialogShot(name: String) = save(name, rule.onAllNodes(isDialog()).onLast())
+    private fun dialogShot(name: String) = shot(name)
     private fun tab(label: String) = rule.onNode(hasText(label) and hasClickAction()).performClick()
 
     // ───────────── 지어낸 예시 데이터 ─────────────
