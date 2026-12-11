@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MainScreen(tick: Int) {
+internal fun MainScreen(tick: Int) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf("오늘 점검", "수면", "활동", "기록", "설정")
     Scaffold(

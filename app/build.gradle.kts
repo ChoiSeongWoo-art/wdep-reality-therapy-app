@@ -45,6 +45,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    // 화면 캡처 테스트(ScreensTest)가 앱 리소스를 쓰도록
+    testOptions { unitTests { isIncludeAndroidResources = true } }
+}
+
+// 화면 캡처 테스트는 따로 돌린다 (릴리스 빌드의 테스트에서는 뺀다)
+tasks.withType<Test>().configureEach {
+    if (name.contains("Release")) exclude("**/ScreensTest*")
 }
 
 kotlin {
@@ -67,4 +74,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // 안드로이드의 org.json 은 단위 테스트에서 비어 있어서, 테스트에만 실제 라이브러리를 넣는다
     testImplementation("org.json:json:20240303")
+    // 실제 화면을 PNG로 그려 보는 테스트 (앱에는 들어가지 않음)
+    testImplementation(bom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.16")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

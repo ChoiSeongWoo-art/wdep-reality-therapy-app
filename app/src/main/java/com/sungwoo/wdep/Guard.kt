@@ -81,7 +81,7 @@ class BedtimeActivity : ComponentActivity() {
 }
 
 @Composable
-private fun BedtimeScreen(
+internal fun BedtimeScreen(
     bedtime: LocalTime, repeat: Int, earlier: Int, preview: Boolean,
     want: String?, lastNight: String?, waitSeconds: Int,
     onSleep: (String, String) -> Unit, onLater: (String, String) -> Unit,
