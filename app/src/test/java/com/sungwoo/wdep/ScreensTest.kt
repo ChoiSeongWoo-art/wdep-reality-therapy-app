@@ -28,7 +28,7 @@ import java.util.TimeZone
 
 /**
  * 실제 앱 화면(2.1 코드)을 예시 데이터로 그려서 PNG로 남기는 테스트.
- * 앱 동작은 바꾸지 않고, 화면만 그린다. 결과: app/build/screens/*.png
+ * 앱 동작은 바꾸지 않고, 화면만 그린다. 결과: app/build/screens 폴더의 PNG 파일
  * 예시 데이터는 지어낸 하루 기록이다.
  */
 @RunWith(RobolectricTestRunner::class)
