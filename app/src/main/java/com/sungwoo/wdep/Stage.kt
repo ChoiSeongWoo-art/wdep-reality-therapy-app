@@ -123,6 +123,7 @@ fun StageScreen(
     var mode by remember { mutableStateOf(Mode.NONE) }
     var input by remember { mutableStateOf("") }
     var pendingGoal by remember { mutableStateOf("") }   // 같이 고치는 중인 목표 글
+    var coached by remember { mutableStateOf(false) }    // 한 번이라도 같이 고쳤는지
     var habit by remember { mutableStateOf<Distortion?>(null) }
 
     val beat = reply ?: beats[idx.coerceIn(0, beats.lastIndex)]
@@ -144,19 +145,21 @@ fun StageScreen(
             Mode.HOMEWORK -> GoalCheck.coach(text, GoalCheck.Kind.HABIT, AutoPlan.hint(store.subjects()))
             else -> null
         }
-        if (step != null) { reply = Beat(BeatKind.COACH, step.say, listOf("그렇게 할게", "내가 고칠게")); return }
+        if (step != null) { coached = true; reply = Beat(BeatKind.COACH, step.say, listOf("그렇게 할게", "내가 고칠게")); return }
+        // 같이 고쳐서 통과하면 먼저 '그래, 이 정도면 된다.'
+        fun passed(x: Say) = if (coached) x.copy(key = x.key + ".ok", text = GoalCheck.OK.text + " " + x.text) else x
         when (mode) {
             Mode.HOMEWORK -> {
                 store.homework = Homework(System.currentTimeMillis(), today, habit?.habit ?: "그 버릇", text)
-                say(StageCalc.homeworkSet(text))
+                say(passed(StageCalc.homeworkSet(text)))
             }
             Mode.DECIDE -> {
                 store.script = store.script.copy(decision = text, decidedAt = LocalDateTime.now().withNano(0).toString())
-                say(StageCalc.decided(text))
+                say(passed(StageCalc.decided(text)))
             }
             else -> {}
         }
-        mode = Mode.NONE; input = ""; dataVer++
+        mode = Mode.NONE; input = ""; coached = false; dataVer++
     }
 
     fun send() {
