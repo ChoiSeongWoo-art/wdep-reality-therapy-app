@@ -197,6 +197,7 @@ class ScreensTest {
             when {
                 has("이따가") -> press("이따가")
                 has("해 볼게") -> press("해 볼게")
+                has("시작") -> press("시작")
                 has("알았어") -> press("알았어")
                 else -> return null
             }
