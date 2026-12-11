@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -32,13 +33,27 @@ class BedtimeActivity : ComponentActivity() {
         })
         val store = Store(this)
         val preview = intent.getBooleanExtra("preview", false)
-        val checks = store.bedChecks(store.nightKey())
+        val later = if (preview) 0 else store.laterCount()
+        val yKey = store.nightKey().minusDays(1)
+        val yPress = store.pressAt(yKey)
+        val yLater = store.laterCount(yKey)
+        val lastNight = when {
+            yPress != null && yLater > 0 -> "어젯밤에는 '조금 더'를 ${yLater}번 고르고 ${yPress.toLocalTime().format(HM)}에 '지금 잘게요'를 눌렀어요."
+            yPress != null -> "어젯밤에는 ${yPress.toLocalTime().format(HM)}에 '지금 잘게요'를 눌렀어요."
+            yLater > 0 -> "어젯밤에는 '조금 더'를 ${yLater}번 고르고 '지금 잘게요'는 누르지 않았어요."
+            else -> null
+        }
+        // 이번에 '조금 더'를 고르면 몇 분 뒤에 다시 울리는지
+        val nextRepeat = if (later + 1 >= 2) minOf(5, store.repeatMinutes) else store.repeatMinutes
         setContent {
             AppTheme {
                 BedtimeScreen(
                     bedtime = store.bedtime,
-                    repeat = store.repeatMinutes,
-                    earlier = if (preview) 0 else checks.size,
+                    repeat = nextRepeat,
+                    earlier = later,
+                    want = store.sleepWant(),
+                    lastNight = lastNight,
+                    waitSeconds = if (later >= 2) 15 else 0,
                     preview = preview,
                     onSleep = { doing, eval ->
                         if (preview) { finish(); return@BedtimeScreen }
@@ -68,11 +83,15 @@ class BedtimeActivity : ComponentActivity() {
 @Composable
 private fun BedtimeScreen(
     bedtime: LocalTime, repeat: Int, earlier: Int, preview: Boolean,
+    want: String?, lastNight: String?, waitSeconds: Int,
     onSleep: (String, String) -> Unit, onLater: (String, String) -> Unit,
 ) {
     var doing by remember { mutableStateOf("") }
     var eval by remember { mutableStateOf("") }
     val ready = doing.isNotBlank() && eval.isNotEmpty()
+    // '조금 더'를 여러 번 고른 밤에는 이 버튼을 바로 못 누르게 잠시 기다리게 한다
+    var left by remember { mutableIntStateOf(waitSeconds) }
+    LaunchedEffect(Unit) { while (left > 0) { delay(1000); left-- } }
     Surface(Modifier.fillMaxSize(), color = Night) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -82,7 +101,16 @@ private fun BedtimeScreen(
             if (preview) Text("미리 보기: 답해도 기록되지 않아요", color = Moon, fontWeight = FontWeight.SemiBold)
             Text("취침 시각 ${bedtime.format(HM)}", color = Moon, fontSize = 15.sp)
             Text("지금 ${LocalTime.now().format(HM)}", color = NightText, fontSize = 36.sp, fontWeight = FontWeight.Bold)
-            if (earlier > 0) Text("오늘 밤 ${earlier}번째 '조금 더'를 고른 뒤예요.", color = Moon)
+            if (earlier > 0) Text("오늘 밤 '조금 더'를 이미 ${earlier}번 골랐어요.", color = Moon)
+            if (lastNight != null) Text(lastNight, color = Moon, fontSize = 14.sp)
+            if (want != null) {
+                Card(colors = CardDefaults.cardColors(containerColor = NightText.copy(alpha = 0.12f))) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("내가 원한다고 쓴 것 (W)", color = Moon, fontSize = 13.sp)
+                        Text(want, color = NightText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
 
             Text("D. 지금 무엇을 하고 있나요?", color = NightText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
             OutlinedTextField(
@@ -90,7 +118,7 @@ private fun BedtimeScreen(
                 placeholder = { Text("예: 침대에서 쇼츠 보는 중") },
                 modifier = Modifier.fillMaxWidth(), colors = nightFieldColors()
             )
-            Text("E. 그 행동이 일찍 자고 싶은 마음(W)에 도움이 되나요?", color = NightText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            Text(if (want != null) "E. 그 행동이 위의 W를 얻는 데 도움이 되나요?" else "E. 그 행동이 일찍 자고 싶은 마음(W)에 도움이 되나요?", color = NightText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EVAL_CHOICES.forEach { c ->
                     FilterChip(selected = eval == c, onClick = { eval = c }, label = { Text(c) })
@@ -102,9 +130,16 @@ private fun BedtimeScreen(
                 modifier = Modifier.fillMaxWidth().height(56.dp)
             ) { Text("지금 잘게요", fontSize = 18.sp) }
             OutlinedButton(
-                onClick = { onLater(doing.trim(), eval) }, enabled = ready,
+                onClick = { onLater(doing.trim(), eval) }, enabled = ready && left == 0,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("조금 더 할게요 (${repeat}분 뒤 다시 울려요)", color = NightText) }
+            ) {
+                Text(
+                    if (left > 0) "조금 더 할게요 (${left}초 뒤에 누를 수 있어요)"
+                    else "조금 더 할게요 (${repeat}분 뒤 다시 울려요)",
+                    color = NightText
+                )
+            }
+            if (earlier >= 1) Text("'조금 더'를 2번 고르면 그다음부터 알림이 5분마다 울리고, 이 버튼은 15초 기다려야 눌려요.", color = Moon, fontSize = 13.sp)
             if (!ready) Text("두 질문에 답해야 버튼이 눌려요.", color = Moon, fontSize = 13.sp)
         }
     }

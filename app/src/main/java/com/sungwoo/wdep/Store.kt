@@ -121,6 +121,19 @@ class Store(ctx: Context) {
         p.edit().putString("nightLogs", logs.toString()).apply()
     }
 
+    /** 그 밤에 '조금 더 할게요'를 고른 횟수 */
+    fun laterCount(key: LocalDate = nightKey()): Int = bedChecks(key).count { it.decision == "조금 더 할게요" }
+
+    /** 다음 알림까지 간격. 한 밤에 '조금 더'를 2번 이상 고르면 5분으로 줄인다 */
+    fun nextRepeatMinutes(): Int = if (laterCount() >= 2) minOf(5, repeatMinutes) else repeatMinutes
+
+    /** 취침 점검 화면에 보여 줄 내 W. 잠과 관련된 W를 먼저, 없으면 가장 최근 W */
+    fun sleepWant(): String? {
+        val rs = records().filter { it.want.isNotBlank() }
+        val words = listOf("잠", "자고", "자기", "자는", "일찍 자", "일어나", "아침", "수면", "기상", "피곤")
+        return (rs.firstOrNull { r -> words.any { it in r.want } } ?: rs.firstOrNull())?.want
+    }
+
     /** 그 밤에 '지금 잘게요'를 누른 시각 */
     fun pressAt(key: LocalDate): LocalDateTime? =
         nightLogs().optJSONObject(key.toString())?.optString("pressAt")

@@ -270,6 +270,26 @@ fun Summary(nights: List<NightSleep>, bed: LocalTime, days: Int) {
     if (gaps.isNotEmpty()) {
         StatBox("'잘게요' 누르고 잠들기까지 평균", durText(gaps.average().toLong()), Modifier.fillMaxWidth())
     }
+    // 가장 최근 밤부터 거꾸로 세어, 목표 시각 전에 잠든 밤이 몇 밤 이어졌는지
+    val streak = slept.sortedByDescending { it.key }
+        .takeWhile { !it.start!!.isAfter(targetBed(it.key, bed)) }.size
+    StatBox(
+        "목표 지키기",
+        if (streak > 0) "${streak}밤 연속으로 지켰어요" else "가장 최근 밤은 목표보다 늦게 잠들었어요",
+        Modifier.fillMaxWidth()
+    )
+    // '조금 더'를 고른 밤과 안 고른 밤의 잔 시간을 비교한다 (둘 다 있을 때만)
+    val withLater = slept.filter { it.laterCount > 0 }.mapNotNull { it.minutes }
+    val noLater = slept.filter { it.laterCount == 0 }.mapNotNull { it.minutes }
+    if (withLater.isNotEmpty() && noLater.isNotEmpty()) {
+        val diff = noLater.average().toLong() - withLater.average().toLong()
+        StatBox(
+            "'조금 더'를 고른 밤 ${withLater.size}번 vs 안 고른 밤 ${noLater.size}번",
+            "평균 ${durText(withLater.average().toLong())} vs ${durText(noLater.average().toLong())}" +
+                if (diff > 0) " (${durText(diff)} 덜 잠)" else "",
+            Modifier.fillMaxWidth()
+        )
+    }
 }
 
 @Composable

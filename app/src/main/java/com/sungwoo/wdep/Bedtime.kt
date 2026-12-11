@@ -27,7 +27,7 @@ object Bedtime {
 
         val now = LocalDateTime.now()
         val next: LocalDateTime = if (s.inWindow(now.toLocalTime()) && !s.sleptTonight()) {
-            now.plusMinutes(s.repeatMinutes.toLong()).withSecond(0).withNano(0)
+            now.plusMinutes(s.nextRepeatMinutes().toLong()).withSecond(0).withNano(0)
         } else {
             var t = now.toLocalDate().atTime(s.bedtime)
             if (!t.isAfter(now)) t = t.plusDays(1)
@@ -76,7 +76,7 @@ object Bedtime {
         val n = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_moon)
             .setContentTitle("취침 시간이에요 (${s.bedtime})")
-            .setContentText("눌러서 점검하기. '지금 잘게요'를 누를 때까지 ${s.repeatMinutes}분마다 다시 울려요.")
+            .setContentText("눌러서 점검하기. '지금 잘게요'를 누를 때까지 ${s.nextRepeatMinutes()}분마다 다시 울려요.")
             .setCategory(Notification.CATEGORY_ALARM)
             .setFullScreenIntent(pi, true)
             .setContentIntent(pi)
