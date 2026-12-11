@@ -383,12 +383,14 @@ private fun SettingsTab(tick: Int) {
 
     val notiLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     var pendingImport by remember { mutableStateOf<String?>(null) }
+    var backupTick by remember { mutableIntStateOf(0) }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val ok = runCatching {
             ctx.contentResolver.openOutputStream(uri)!!.use { it.write(store.exportJson().toByteArray()) }
         }.isSuccess
+        if (ok) { store.lastBackup = LocalDateTime.now().withNano(0); backupTick++ }
         Toast.makeText(ctx, if (ok) "백업 파일을 만들었어요." else "백업 파일을 만들지 못했어요.", Toast.LENGTH_LONG).show()
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -476,12 +478,21 @@ private fun SettingsTab(tick: Int) {
             "앱을 지우거나 휴대폰을 바꾸면 기록이 사라져요. 백업 파일을 만들어 두면 나중에 그대로 불러올 수 있어요. 수면 그래프 중 헬스 커넥트 기록은 헬스 커넥트에 남아 있어서 따로 백업하지 않아요.",
             fontSize = 13.sp, color = Color.Gray
         )
+        key(backupTick) {
+            val last = store.lastBackup
+            Text(
+                if (last == null) "아직 백업 파일을 만든 적이 없어요." else "마지막 백업: ${last.format(DateTimeFormatter.ofPattern("M월 d일 HH:mm"))}",
+                fontSize = 14.sp, color = if (last == null) Warn else Color.DarkGray
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { exportLauncher.launch("WDEP 백업 ${LocalDate.now()}.json") }) { Text("백업 파일 만들기") }
             OutlinedButton(enabled = !locked, onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) {
                 Text("백업 불러오기")
             }
         }
+        val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
+        Text("앱 버전 $version", fontSize = 12.sp, color = Color.Gray)
         Spacer(Modifier.height(24.dp))
     }
 
@@ -496,7 +507,7 @@ private fun SettingsTab(tick: Int) {
                     val n = runCatching { store.importJson(text) }
                     n.onSuccess { count ->
                         bed = store.bedtime; wake = store.waketime; repeat = store.repeatMinutes
-                        enforce = store.enforce; blocked = store.blockedApps
+                        enforce = store.enforce; blocked = store.blockedApps; backupTick++
                         Bedtime.scheduleNext(ctx)
                         Toast.makeText(ctx, "불러왔어요. 점검 기록 ${count}개", Toast.LENGTH_LONG).show()
                     }.onFailure { e ->

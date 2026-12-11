@@ -100,7 +100,7 @@ object SleepRepo {
             val useManual = main.isEmpty() && manual != null
             NightSleep(
                 key = key,
-                main = if (useManual) listOf(Seg(manual!!.first, manual.second)) else main,
+                main = if (useManual) listOf(Seg(manual.first, manual.second)) else main,
                 naps = if (useManual) emptyList() else naps,
                 source = when { main.isNotEmpty() -> "헬스"; useManual -> "직접"; else -> "" },
                 origins = inWin.map { it.origin }.distinct(),

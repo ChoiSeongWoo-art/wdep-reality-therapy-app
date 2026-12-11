@@ -455,6 +455,14 @@ private fun NightDetail(n: NightSleep, bed: LocalTime, ctx: Context, onManual: (
                 fontSize = 14.sp
             )
             Text("'조금 더 할게요' 고른 횟수: ${n.laterCount}번", fontSize = 14.sp)
+            val checks = remember(n.key) { Store(ctx).bedChecks(n.key) }
+            if (checks.isNotEmpty()) {
+                Text("취침 점검에 쓴 답", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                checks.forEach { c ->
+                    val at = runCatching { java.time.LocalDateTime.parse(c.at).format(HM) }.getOrDefault("")
+                    Text("$at ${c.decision}: ${c.doing.ifBlank { "(안 씀)" }} (${c.eval})", fontSize = 13.sp, color = Color.DarkGray)
+                }
+            }
             val src = when (n.source) {
                 "헬스" -> n.origins.joinToString(", ") { originLabel(ctx, it) }.ifEmpty { "헬스 커넥트" }
                 "직접" -> "직접 넣음"

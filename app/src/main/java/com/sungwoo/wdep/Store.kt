@@ -190,6 +190,11 @@ class Store(ctx: Context) {
     fun clearDraft() = p.edit().remove("draft").apply()
 
     // ---------- 백업 파일 ----------
+    /** 마지막으로 백업 파일을 만든 시각 (없으면 null) */
+    var lastBackup: LocalDateTime?
+        get() = p.getString("lastBackup", null)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+        set(v) = p.edit().putString("lastBackup", v?.toString()).apply()
+
     /** 이 앱에 저장된 모든 기록과 설정을 JSON 글로 만든다 */
     fun exportJson(): String {
         val data = JSONObject()
