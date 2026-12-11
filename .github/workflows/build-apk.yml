@@ -1,0 +1,63 @@
+# main 에 올릴 때마다 APK를 만들고, "latest" 릴리스에 wdep.apk 로 올린다.
+# 휴대폰에서 받는 주소: https://github.com/ChoiSeongWoo-art/wdep-reality-therapy-app/releases/latest
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # 고정 서명 키 (저장소 Settings > Secrets 에 넣었을 때만 사용, 없으면 디버그 키)
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: 고정 서명 키 준비 (있을 때만)
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > wdep-release.jks
+          {
+            echo "storeFile=wdep-release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+
+      - name: 테스트와 APK 빌드
+        run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+
+      - name: APK 이름 정리
+        run: cp app/build/outputs/apk/release/app-release.apk wdep.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wdep-apk
+          path: wdep.apk
+
+      - name: latest 릴리스에 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest wdep.apk \
+            --title "현실치료 WDEP $VER (자동 빌드 ${GITHUB_SHA::7})" \
+            --notes "휴대폰에서 wdep.apk 를 눌러 내려받아 설치하세요. 커밋 ${GITHUB_SHA::7} 에서 자동으로 만든 파일이에요." \
+            --latest
