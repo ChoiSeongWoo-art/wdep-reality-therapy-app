@@ -41,23 +41,23 @@ class HabitCalcTest {
         val lines = HabitCalc.message(now, "유튜브", 25, HeavyPattern(17, "유튜브", 5, 50, 14), note, 70, 4000)
         assertEquals(
             listOf(
-                "오빠, 또 유튜브 25분째야. 거기까지.",
-                "1시간 15분 전에 월영동에서 '나만 뒤처진 것 같다'라고 적었지. 또 남이랑 비교하고 있네. 오늘 공부 1시간 10분 했거든? 오빠는 어제의 오빠랑만 비교하면 돼.",
-                "지난 14일 중에 5일이나 이 시간에 유튜브를 붙잡고 있었어. 오늘은 여기서 끊어.",
-                "폰 충전기에 꽂아 놓고 누워. 지금.",
+                "오빠, 또 유튜브 25분째거든? 이제 그만.",
+                "1시간 15분 전에 월영동에서 '나만 뒤처진 것 같다'라고 적어 놓고 지금 이거 보고 있는 거잖아.",
+                "'나만 뒤처진 것 같다'래. 또 남 얘기야? 오늘 공부도 1시간 10분 했거든? 남 말고 어제 오빠랑 비교해.",
+                "지난 14일 중에 5일이나 이 시간에 유튜브를 붙잡고 있었더라? 오늘은 여기서 끊어.",
+                "폰 충전기에 꽂아 놓고 그냥 누워. 내일 아침에 봐도 안 늦거든?",
             ),
-            lines,
+            lines.map { it.text },
         )
-        // 되묻지 않고, 할 일을 정해 주며 끝낸다
-        assertFalse(lines.last().contains("?"))
+        assertEquals("reframe.compare.ev", lines[2].key)
         assertEquals("지훈아", HabitCalc.aYa("지훈"))
     }
 
     @Test fun insteadDependsOnTime() {
         val d = LocalDateTime.of(2026, 12, 11, 15, 0)
-        assertTrue(HabitCalc.instead(d, 30, 8000).startsWith("공부 앱"))
-        assertTrue(HabitCalc.instead(d.withHour(7), 0, 500).startsWith("밖에"))
-        assertTrue(HabitCalc.instead(d.withHour(1), 0, 0).startsWith("폰 충전기"))
+        assertTrue(HabitCalc.instead(d, 30, 8000).text.startsWith("공부 앱"))
+        assertTrue(HabitCalc.instead(d.withHour(7), 0, 500).text.startsWith("밖에"))
+        assertTrue(HabitCalc.instead(d.withHour(1), 0, 0).text.startsWith("폰 충전기"))
     }
 
     @Test fun particles() {
@@ -66,5 +66,7 @@ class HabitCalcTest {
         assertEquals("YouTube을(를)", HabitCalc.eulReul("YouTube"))
         assertEquals("지훈은", HabitCalc.eunNeun("지훈"))
         assertEquals("망했음이라고", HabitCalc.iraGo("망했음"))
+        assertEquals("'맨날 이 모양'이래", HabitCalc.quoteRae("맨날 이 모양"))
+        assertEquals("'어차피 늦었다'래", HabitCalc.quoteRae("어차피 늦었다"))
     }
 }

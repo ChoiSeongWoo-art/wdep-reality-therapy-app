@@ -62,19 +62,23 @@ object PlannerCalc {
     fun current(blocks: List<PlanBlock>, now: LocalDateTime): PlanBlock? =
         blocks.firstOrNull { !now.isBefore(it.from) && now.isBefore(it.to) }
 
-    /** 공부 계획 시간에 다른 앱을 오래 쓸 때 정령이 하는 말. 따끔하게, 계획한 과목과 시간을 그대로 짚는다 */
-    fun nudge(now: LocalDateTime, b: PlanBlock, app: String, minutesNow: Int, studiedSoFar: Int, doneBlocksToday: Int): List<String> {
+    /** 공부 계획 시간에 다른 앱을 오래 쓸 때 정령이 하는 말. 툭툭 던지는 여동생 말투로, 오빠가 적은 과목과 시간을 그대로 들이민다 */
+    fun nudge(now: LocalDateTime, b: PlanBlock, app: String, minutesNow: Int, studiedSoFar: Int, doneBlocksToday: Int): List<Say> {
         val left = Duration.between(now, b.to).toMinutes().toInt().coerceAtLeast(1)
         val span = "${UsageCalc.clock(b.from)}부터 ${UsageCalc.clock(b.to)}까지"
         val subject = b.subject.ifBlank { "공부" }
+        val v = mapOf("subject" to subject, "span" to span, "app" to app, "min" to "$minutesNow")
         val out = mutableListOf(
-            "오빠. 지금 $subject 시간이야.",
-            "$span ${HabitCalc.eulReul(subject)} 한다고 오빠가 직접 적어 놨거든. 근데 $app ${minutesNow}분째야.",
+            Say("plan.open", "오빠, 지금 $subject 시간이거든?", v),
+            Say("plan.written", "$span ${HabitCalc.eulReul(subject)} 한다고 적어 놓은 거 오빠잖아. 근데 지금 $app ${minutesNow}분째야.", v),
         )
-        out += if (studiedSoFar >= 10) "이번 시간에 벌써 ${HabitCalc.minText(studiedSoFar)} 했잖아. 그거 여기서 버리지 마."
-        else if (doneBlocksToday > 0) "오늘 계획 ${doneBlocksToday}개 지켰잖아. 이것도 지킬 수 있어."
-        else "아직 이번 시간 시작도 안 했어. 지금 시작하면 그래도 ${HabitCalc.minText(left)} 남았어."
-        out += "폰 내려놓고 지금 바로 ${HabitCalc.eulReul(subject)} 펴. 공부 시작은 내가 눌러 줄게."
+        out += when {
+            studiedSoFar >= 10 -> Say("plan.started", "이번 시간에 벌써 ${HabitCalc.minText(studiedSoFar)} 해 놓고 여기서 놓으면 아깝잖아.",
+                v + ("studied" to HabitCalc.minText(studiedSoFar)))
+            doneBlocksToday > 0 -> Say("plan.kept", "오늘 계획 ${doneBlocksToday}개 지켜 놓고 이건 안 지킬 거야?", v + ("done" to "$doneBlocksToday"))
+            else -> Say("plan.notyet", "아직 시작도 안 했더라? 지금 하면 그래도 ${HabitCalc.minText(left)} 남았어.", v + ("left" to HabitCalc.minText(left)))
+        }
+        out += Say("plan.go", "폰 엎어 놓고 바로 ${HabitCalc.eulReul(subject)} 펴. 공부 시작은 내가 눌러 줄게.", v)
         return out
     }
 }

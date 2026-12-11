@@ -33,12 +33,14 @@ class SpiritCalcTest {
 
     @Test fun reframesDistortionWithEvidence() {
         val ev = SpiritCalc.evidence(SpiritDay(day, studyMin = 40, steps = 5000), "어제")
-        assertEquals("어제 공부 40분 했고 5,000걸음 걸었거든?", ev)
-        assertEquals("또 '맨날'이라고 그러네. 어제 공부 40분 했고 5,000걸음 걸었거든? 기억 안 나면 내가 기록 보여 줄게.",
-            SpiritCalc.reframe("나는 맨날 이 모양이야", ev))
-        assertTrue(SpiritCalc.reframe("다들 나를 답답하게 볼 것 같았다", null)!!.contains("머릿속"))
-        assertTrue(SpiritCalc.reframe("어차피 늦었다", null)!!.startsWith("'어차피'라니"))
+        assertEquals("어제 공부도 40분 하고 5,000걸음 걷기도 했거든?", ev)
+        val all = SpiritCalc.reframe("나는 맨날 이 모양이야", ev)!!
+        assertEquals("또 '나는 맨날 이 모양이야'래. 어제 공부도 40분 하고 5,000걸음 걷기도 했거든? 기억 안 나면 내가 기록 보여 줄까?", all.text)
+        assertEquals("reframe.all.ev", all.key)
+        assertTrue(SpiritCalc.reframe("다들 나를 답답하게 볼 것 같았다", null)!!.text.contains("아무도 안 했거든"))
+        assertEquals("'어차피 늦었다'래. 해 보지도 않고 결과부터 정했네? 그냥 지금 하나만 해 봐.", SpiritCalc.reframe("어차피 늦었다", null)!!.text)
         assertNull(SpiritCalc.reframe("오늘 학식 맛있었다", ev))
+        assertEquals("오늘도 맨날 이 모양이라서", SpiritCalc.clause("발표 준비를 하나도 못 했고 오늘도 맨날 이 모양이라서 짜증 난다", "맨날"))
     }
 
     @Test fun linesRememberTheDayAndEndOnSomethingDone() {
@@ -46,18 +48,17 @@ class SpiritCalcTest {
             Note(1, at(12, 10), "친구랑 학식 먹었다", "학생식당"),
             Note(2, at(16, 40), "다들 나를 답답하게 볼 것 같았다.", "월영동"),
         ))
-        val lines = SpiritCalc.lines(at(19, 0), today, null, 2)
-        assertEquals("오빠, 오늘 하루 나도 다 보고 있었어.", lines[0])
-        assertEquals("2시간 20분 전에 월영동에서 '다들 나를 답답하게 볼 것 같았다'라고 적었잖아. 나 그거 다 기억해.", lines[1])
-        assertTrue(lines[2].contains("머릿속"))
-        assertEquals("오늘 사람이랑 얘기도 했잖아. 이런 날은 나도 빛이 더 맑아지거든.", lines[3])
-        assertEquals("오늘 공부 1시간 10분 한 거, 그거 오빠가 해낸 거야. 덕분에 나 배불러.", lines.last())
-        assertFalse(lines.last().contains("?"))
+        val lines = SpiritCalc.lines(at(19, 0), today, null, 2).map { it.text }
+        assertEquals("왔네. 오늘 하루 어땠는지 내가 말해 줄게.", lines[0])
+        assertEquals("2시간 20분 전에 월영동에서 '다들 나를 답답하게 볼 것 같았다'라고 적었더라? 내가 그거 못 본 줄 알았지?", lines[1])
+        assertTrue(lines[2].contains("아무도 안 했거든"))
+        assertEquals("오늘 사람이랑 얘기도 했더라? 그런 날은 확실히 덜 처지잖아.", lines[3])
+        assertEquals("오늘 공부 1시간 10분 한 건 인정. 내일도 그 정도는 하자.", lines.last())
     }
 
     @Test fun nudgesTowardPeopleWhenQuiet() {
-        val lines = SpiritCalc.lines(LocalDateTime.of(2026, 12, 11, 15, 0), SpiritDay(day), null, 0)
-        assertTrue(lines.any { it.contains("한 명한테만 연락해") })
-        assertEquals("오늘은 아직 조용하네. 괜찮아, 나 여기 있어.", lines.last())
+        val lines = SpiritCalc.lines(LocalDateTime.of(2026, 12, 11, 15, 0), SpiritDay(day), null, 0).map { it.text }
+        assertTrue(lines.any { it.contains("한 명한테 연락이라도") })
+        assertEquals("오늘은 아직 한 게 별로 없네? 지금부터 하나만 해. 그래야 내가 할 말이 생기지.", lines.last())
     }
 }

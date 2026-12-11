@@ -72,6 +72,8 @@ object HabitCalc {
         (match != null && minutesNow >= NUDGE_MATCH_MIN) || minutesNow >= NUDGE_ANY_MIN
 
     // ---------- 받침에 맞는 조사 ----------
+    fun batchimOf(word: String): Boolean? = batchim(word)
+
     private fun batchim(word: String): Boolean? {
         val c = word.trim().lastOrNull() ?: return null
         if (c in '가'..'힣') return (c - '가') % 28 != 0
@@ -81,6 +83,11 @@ object HabitCalc {
     fun eunNeun(w: String) = w + when (batchim(w)) { true -> "은"; false -> "는"; null -> "은(는)" }
     fun eulReul(w: String) = w + when (batchim(w)) { true -> "을"; false -> "를"; null -> "을(를)" }
     fun iraGo(w: String) = w + when (batchim(w)) { true -> "이라고"; else -> "라고" }
+    /** '맨날 이 모양'이래 / '어차피 늦었다'래 */
+    fun irae(w: String) = w + when (batchim(w)) { true -> "이래"; else -> "래" }
+    /** 따옴표로 묶어 되짚는 말: '맨날 이 모양'이래 */
+    fun quoteRae(q: String) = "'$q'" + irae(q).removePrefix(q)
+    fun quoteRago(q: String) = "'$q'" + iraGo(q).removePrefix(q)
 
     /** 적은 글의 첫 문장 (길면 자름) */
     fun firstSentence(text: String): String {
@@ -100,34 +107,40 @@ object HabitCalc {
 
     fun minText(m: Int) = if (m >= 60) (if (m % 60 == 0) "${m / 60}시간" else "${m / 60}시간 ${m % 60}분") else "${m}분"
 
-    /** 지금 대신 하면 좋을 일 하나 (시간대와 오늘 한 일을 보고 고른다) */
-    fun instead(now: LocalDateTime, studyMinToday: Int, stepsToday: Int): String = when {
-        now.hour >= 23 || now.hour < 5 -> "폰 충전기에 꽂아 놓고 누워. 지금."
-        now.hour in 9..22 && studyMinToday < 240 -> "공부 앱 켜고 딱 25분만 해. 그다음에 봐도 안 늦어."
-        stepsToday < 3000 -> "밖에 나가서 5분만 걸어. 바람 좀 쐬고 와."
-        else -> "물 한 잔 마시고 기지개 한 번 켜. 그거면 돼."
+    /** 지금 대신 할 일 하나 (시간대와 오늘 한 일을 보고 정령이 정해 준다) */
+    fun instead(now: LocalDateTime, studyMinToday: Int, stepsToday: Int): Say = when {
+        now.hour >= 23 || now.hour < 5 -> Say("habit.do.sleep", "폰 충전기에 꽂아 놓고 그냥 누워. 내일 아침에 봐도 안 늦거든?")
+        now.hour in 9..22 && studyMinToday < 240 -> Say("habit.do.study", "공부 앱 켜고 25분만 해. 다 하고 나서 보면 아무도 뭐라 안 해.")
+        stepsToday < 3000 -> Say("habit.do.walk", "밖에 나가서 5분만 걷고 와. 하루 종일 앉아만 있었잖아.")
+        else -> Say("habit.do.water", "물 한 잔 마시고 기지개나 한 번 켜. 그거면 돼.")
     }
 
     /**
      * 정령이 폰 화면 위에 나타나서 하는 말. 툭툭 던지는 여동생 말투로, 주도권은 정령이 쥔다.
-     * 되묻지 않고, 그날 있었던 일과 오빠가 적은 말을 근거로 들고, 대신 할 일을 하나 정해 준다.
+     * 오빠가 적은 말을 되받아치고, 그날 기록을 근거로 들이밀고, 대신 할 일을 하나 정해 준다.
      */
     fun message(now: LocalDateTime, app: String, minutesNow: Int, p: HeavyPattern?, note: Note?,
-                studyMinToday: Int = 0, stepsToday: Int = 0): List<String> {
-        val out = mutableListOf("오빠, 또 $app ${minutesNow}분째야. 거기까지.")
+                studyMinToday: Int = 0, stepsToday: Int = 0): List<Say> {
+        val out = mutableListOf(Say("habit.open", "오빠, 또 $app ${minutesNow}분째거든? 이제 그만.",
+            mapOf("app" to app, "min" to "$minutesNow")))
         if (note != null) {
             val m = Duration.between(note.time, now).toMinutes()
             val q = firstSentence(note.text)
             val where = if (note.place.isNotBlank()) "${note.place}에서 " else ""
-            val ev = if (studyMinToday >= 10) "오늘 공부 ${minText(studyMinToday)} 했거든?" else null
-            out += SpiritCalc.reframe(note.text, ev)?.let { "${ago(m)} 전에 $where'$q'${iraGo(q).removePrefix(q)} 적었지. $it" }
-                ?: "${ago(m)} 전에 $where'$q'${iraGo(q).removePrefix(q)} 적었지. 그 마음 이거 본다고 안 풀려."
+            val vars = buildMap { put("q", q); put("ago", ago(m)); put("app", app); if (note.place.isNotBlank()) put("place", note.place) }
+            out += Say("habit.note" + if (note.place.isNotBlank()) ".place" else "",
+                "${ago(m)} 전에 $where${quoteRago(q)} 적어 놓고 지금 이거 보고 있는 거잖아.", vars)
+            val ev = if (studyMinToday >= 10) "오늘 공부도 ${minText(studyMinToday)} 했거든?" else null
+            out += SpiritCalc.reframe(note.text, ev)
+                ?: Say("habit.note.plain", "그 기분 ${eulReul(app)} 본다고 안 풀리는 거 오빠도 알잖아.", mapOf("app" to app))
         }
         if (p != null) {
-            out += "지난 ${p.outOf}일 중에 ${p.days}일이나 이 시간에 ${eulReul(p.app)} 붙잡고 있었어. 오늘은 여기서 끊어."
+            out += Say("habit.pattern", "지난 ${p.outOf}일 중에 ${p.days}일이나 이 시간에 ${eulReul(p.app)} 붙잡고 있었더라? 오늘은 여기서 끊어.",
+                mapOf("outOf" to "${p.outOf}", "days" to "${p.days}", "app" to p.app))
         }
         out += instead(now, studyMinToday, stepsToday)
-        if (studyMinToday >= 10 && note == null) out += "오늘 공부 ${minText(studyMinToday)} 한 거 아깝잖아. 그거 지켜."
+        if (studyMinToday >= 10 && note == null) out += Say("habit.keep",
+            "오늘 공부 ${minText(studyMinToday)} 해 놓고 이걸로 날릴 거야? 아깝잖아.", mapOf("study" to minText(studyMinToday)))
         return out
     }
 }
@@ -152,12 +165,12 @@ object HabitWatch {
             if (used < PlannerCalc.NUDGE_MIN) return
             val all = s.studyAll(now)
             val done = plans.count { it.date == block.date && PlannerCalc.result(it, all, now).state == PlanResult.State.DONE }
-            val lines = PlannerCalc.nudge(now, block, label, used, PlannerCalc.studiedIn(block, all, now), done)
+            val lines = Voice.apply(PlannerCalc.nudge(now, block, label, used, PlannerCalc.studiedIn(block, all, now), done), s.voiceFixes())
             s.lastNudgeAt = nowMs
             s.addNudge(now, label, used, true)
             ctx.startActivity(
                 Intent(ctx, HabitNudgeActivity::class.java)
-                    .putExtra("lines", lines.toTypedArray())
+                    .putExtra("says", Say.listToJson(lines))
                     .putExtra("plan", true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             )
@@ -177,11 +190,11 @@ object HabitWatch {
             if (b.isAfter(a)) Duration.between(a, b).toMinutes().toInt() else 0
         } + (s.usage(today)?.study?.sum() ?: 0)
         val steps = s.move(today)?.steps?.sum() ?: 0
-        val lines = HabitCalc.message(now, label, min, match, note, study, steps)
+        val lines = Voice.apply(HabitCalc.message(now, label, min, match, note, study, steps), s.voiceFixes())
         s.addNudge(now, label, min, match != null)
         ctx.startActivity(
             Intent(ctx, HabitNudgeActivity::class.java)
-                .putExtra("lines", lines.toTypedArray())
+                .putExtra("says", Say.listToJson(lines))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         )
     }
@@ -191,7 +204,7 @@ object HabitWatch {
 class HabitNudgeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val lines = intent.getStringArrayExtra("lines")?.toList() ?: emptyList()
+        val lines = Say.listFrom(intent.getStringExtra("says"))
         val plan = intent.getBooleanExtra("plan", false)
         val store = Store(this)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -200,6 +213,7 @@ class HabitNudgeActivity : ComponentActivity() {
         setContent {
             AppTheme {
                 HabitNudgeScreen(lines,
+                    onFix = { say, mine -> store.addVoiceFix(say, mine) },
                     onNoticed = { store.addWorkThrough(noticed = true); finish() },
                     plan = plan,
                     onStop = {
@@ -219,7 +233,12 @@ class HabitNudgeActivity : ComponentActivity() {
  * 정령은 아래에서 떠오르고(3D 파일이 있으면 3D로 움직임), 말풍선에 한 줄씩 말이 나온다.
  */
 @Composable
-internal fun HabitNudgeScreen(lines: List<String>, onNoticed: () -> Unit, onStop: () -> Unit, animate: Boolean = true, plan: Boolean = false) {
+internal fun HabitNudgeScreen(
+    lines: List<Say>, onNoticed: () -> Unit, onStop: () -> Unit, animate: Boolean = true, plan: Boolean = false,
+    onFix: (Say, String) -> Unit = { _, _ -> },
+) {
+    var fixing by remember { mutableStateOf(false) }
+    var shownLines by remember { mutableStateOf(lines) }
     var shown by remember { mutableStateOf(if (animate) 0 else lines.size) }
     var rise by remember { mutableStateOf(!animate) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -238,12 +257,16 @@ internal fun HabitNudgeScreen(lines: List<String>, onNoticed: () -> Unit, onStop
                 Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(26.dp)).padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                lines.take(shown).forEachIndexed { i, l ->
+                shownLines.take(shown).forEachIndexed { i, sy ->
+                    val l = sy.text
                     Text(l, fontSize = if (i == 0) 20.sp else 16.sp, lineHeight = if (i == 0) 28.sp else 24.sp,
                         fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
                         color = if (i == 0) Color(0xFF191F28) else Color(0xFF4E5968))
                 }
                 if (shown < lines.size) Text("…", fontSize = 20.sp, color = Color(0xFF8B95A1))
+                else TextButton(onClick = { fixing = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    Text("이건 아니야", fontSize = 13.sp, color = Color(0xFF8B95A1))
+                }
             }
             // 말풍선 꼬리와 정령
             androidx.compose.foundation.layout.Box(
@@ -259,6 +282,13 @@ internal fun HabitNudgeScreen(lines: List<String>, onNoticed: () -> Unit, onStop
             }
         }
     }
+    if (fixing) VoiceFixDialog(shownLines,
+        onSave = { say, mine ->
+            onFix(say, mine)
+            shownLines = shownLines.map { if (it == say) it.copy(text = mine.trim()) else it }
+            fixing = false
+        },
+        onDismiss = { fixing = false })
 }
 
 /** 설정: 폰을 오래 쓰는 습관 상황 알림 */

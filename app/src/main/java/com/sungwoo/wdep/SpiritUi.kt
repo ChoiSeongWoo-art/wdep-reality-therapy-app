@@ -133,6 +133,9 @@ fun SpiritTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }) {
     var name by remember { mutableStateOf(store.spiritName) }
     var renaming by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
+    var fixVer by remember { mutableIntStateOf(0) }
+    var fixing by remember { mutableStateOf(false) }
+    var showFixes by remember { mutableStateOf(false) }
 
     LaunchedEffect(tick) {
         snap = withContext(Dispatchers.IO) { SpiritData.snapshot(store, now()) }
@@ -140,7 +143,8 @@ fun SpiritTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }) {
     }
     val s = snap ?: return
     val stage = SpiritCalc.stageIndex(s.total)
-    val lines = remember(s) { SpiritCalc.lines(now(), s.today, s.yesterday, s.peopleDaysRecent) }
+    val fixes = remember(fixVer) { store.voiceFixes() }
+    val lines = remember(s, fixVer) { Voice.apply(SpiritCalc.lines(now(), s.today, s.yesterday, s.peopleDaysRecent), fixes) }
     val kind = remember(stage, filesVer) { SpiritModels.forStage(ctx, stage) }
 
     Column(
@@ -162,8 +166,22 @@ fun SpiritTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }) {
 
         SoftCard {
             lines.forEachIndexed { i, l ->
-                Text(l, fontSize = 16.sp, lineHeight = 24.sp, color = Ink)
+                Text(l.text, fontSize = 16.sp, lineHeight = 24.sp, color = Ink)
                 if (i < lines.lastIndex) Spacer(Modifier.height(10.dp))
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (fixes.isNotEmpty()) TextButton(onClick = { showFixes = !showFixes }, contentPadding = PaddingValues(0.dp)) {
+                    Text(if (showFixes) "고쳐 준 말 접기" else "고쳐 준 말 ${fixes.size}개", fontSize = 13.sp, color = Sub)
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { fixing = true }, contentPadding = PaddingValues(0.dp)) {
+                    Text("이건 아니야", fontSize = 13.sp, color = Sub)
+                }
+            }
+            if (showFixes && fixes.isNotEmpty()) {
+                Text("고친 말은 같은 상황이 오면 그 말투로 나오고, 아침 하루 얘기에도 예시로 쓰여요.", fontSize = 12.sp, color = Sub, lineHeight = 18.sp)
+                Spacer(Modifier.height(8.dp))
+                VoiceFixesList(fixes, onDelete = { store.deleteVoiceFix(it.at); fixVer++ })
             }
         }
 
@@ -208,6 +226,10 @@ fun SpiritTab(tick: Int, now: () -> LocalDateTime = { LocalDateTime.now() }) {
         ModelFilesCard(onChanged = { filesVer++; msg = it }, msg = msg)
         Spacer(Modifier.height(12.dp))
     }
+
+    if (fixing) VoiceFixDialog(lines,
+        onSave = { say, mine -> store.addVoiceFix(say, mine); fixing = false; fixVer++ },
+        onDismiss = { fixing = false })
 
     if (renaming) {
         var t by remember { mutableStateOf(name) }

@@ -73,69 +73,87 @@ object SpiritCalc {
 
     fun toNext(total: Int): Int? = STAGES.getOrNull(stageIndex(total) + 1)?.let { it.from - total }
 
-    /** 그날 해낸 일을 근거로 말할 때 쓰는 짧은 말. 없으면 null */
+    /** 그날 해낸 일을 근거로 들이미는 말: "어제 공부도 40분 하고 5,000걸음 걷기도 했거든?" 없으면 null */
     fun evidence(d: SpiritDay?, dayWord: String): String? {
         if (d == null) return null
         val parts = buildList {
-            if (d.studyMin >= 10) add("공부 ${HabitCalc.minText(d.studyMin)} 했")
-            if (d.steps >= 3000) add("${"%,d".format(d.steps)}걸음 걸었")
-            if (d.noticed > 0) add("폰 앞에서 멈췄")
-            if (d.sleptOnPlan) add("약속한 시간에 누웠")
+            if (d.studyMin >= 10) add("공부도 ${HabitCalc.minText(d.studyMin)} 하")
+            if (d.steps >= 3000) add("${"%,d".format(d.steps)}걸음 걷기도 하")
+            if (d.noticed > 0) add("폰 하다가 멈추기도 하")
+            if (d.sleptOnPlan) add("약속한 시간에 눕기도 하")
         }
         if (parts.isEmpty()) return null
-        return "$dayWord " + parts.joinToString("고 ") + "거든?"
+        return "$dayWord " + (parts.dropLast(1).map { it + "고" } + (parts.last().removeSuffix("하") + "했거든?")).joinToString(" ")
+    }
+
+    /** 오빠가 적은 글에서 그 말이 들어간 문장을 따온다. 길면 그 말 언저리만 */
+    fun clause(text: String, word: String): String {
+        val sentences = text.split(Regex("[.?!。\\n]+")).map { it.trim() }.filter { it.isNotEmpty() }
+        val s = sentences.firstOrNull { word in it } ?: word
+        if (s.length <= 22) return s
+        val words = s.split(' ')
+        val at = words.indexOfFirst { word.split(' ').first() in it }.coerceAtLeast(0)
+        var from = at; var to = at + 1
+        fun len() = words.subList(from, to).joinToString(" ").length
+        while (to < words.size && len() + words[to].length + 1 <= 22) to++
+        while (from > 0 && len() + words[from - 1].length + 1 <= 22) from--
+        return words.subList(from, to).joinToString(" ")
     }
 
     /**
-     * 적은 글에 생각이 한쪽으로 치우친 말이 있으면 바로잡아 주는 한 줄.
-     * 말투: 툭툭 던지는 여동생. 대화 주도권을 정령이 쥐고, 허락을 구하지 않고 근거를 직접 들이민다.
-     * 어려운 용어는 쓰지 않고, 그날 실제로 한 일을 근거로 든다. 편이 되어 주되 아픈 마음을 비웃지 않는다.
+     * 적은 글에 생각이 한쪽으로 치우친 말이 있으면 바로잡는 한 줄.
+     * 말투: 툭툭 던지는 여동생 (성우가 고른 기준 문장:
+     * "또 '맨날 이 모양'이래. 어제 공부도 하고 걷기도 했거든? 기억 안 나면 내가 기록 보여 줄까?").
+     * 오빠가 쓴 말을 그대로 되받아치고, 기록을 근거로 들이민다. 다정하게 챙기지 않고, 아픈 마음을 비웃지도 않는다.
      */
-    fun reframe(text: String, ev: String?): String? {
-        // 찾는 말 → 정령이 되짚어 말할 때 쓰는 모양
-        fun find(vararg w: Pair<String, String>) = w.firstOrNull { it.first in text }?.second
-        fun rago(d: String) = "'$d'${HabitCalc.iraGo(d).removePrefix(d)}"
-        val e = if (ev != null) "$ev " else ""
-        val show = if (ev != null) "기억 안 나면 내가 기록 보여 줄게." else ""
+    fun reframe(text: String, ev: String?): Say? {
+        fun find(vararg w: String) = w.firstOrNull { it in text }
+        fun say(kind: String, line: String, q: String) =
+            Say("reframe.$kind" + if (ev != null) ".ev" else "", line, buildMap { put("q", q); if (ev != null) put("ev", ev) })
 
-        find("맨날" to "맨날", "항상" to "항상", "매일 이" to "매일", "늘 이" to "늘", "아무것도" to "아무것도",
-            "하나도 못" to "하나도 못 했다", "전혀" to "전혀", "절대" to "절대", "다 망" to "다 망했다", "완전 망" to "완전 망했다")?.let { d ->
-            return "또 ${rago(d)} 그러네. ${e}$show".trim()
+        find("맨날", "항상", "매일 이", "늘 이", "아무것도", "하나도 못", "전혀", "절대", "다 망", "완전 망")?.let { w ->
+            val q = clause(text, w)
+            return say("all", if (ev != null) "또 ${HabitCalc.quoteRae(q)}. $ev 기억 안 나면 내가 기록 보여 줄까?"
+                else "또 ${HabitCalc.quoteRae(q)}. 진짜 맨날 그랬는지 기록 보면 바로 나오거든?", q)
         }
-        find("나만" to "", "남들은" to "", "다들 벌써" to "", "뒤처" to "")?.let {
-            return "또 남이랑 비교하고 있네. ${e}오빠는 어제의 오빠랑만 비교하면 돼.".trim()
+        find("나만", "남들은", "다들 벌써", "뒤처")?.let { w ->
+            val q = clause(text, w)
+            return say("compare", if (ev != null) "${HabitCalc.quoteRae(q)}. 또 남 얘기야? $ev 남 말고 어제 오빠랑 비교해."
+                else "${HabitCalc.quoteRae(q)}. 또 남 얘기야? 남 말고 어제 오빠랑 비교하라니까.", q)
         }
-        find("볼 것 같" to "", "싫어할 것 같" to "", "한심하게 볼" to "", "답답하게 볼" to "", "욕할 것 같" to "",
-            "실망할 것 같" to "", "다들 나를" to "", "날 싫어" to "")?.let {
-            return "그렇게 볼 거라고 누가 그랬는데. 아무도 그런 말 안 했거든. 그건 오빠 머릿속에서 혼자 정한 거야."
+        find("볼 것 같", "싫어할 것 같", "한심하게 볼", "답답하게 볼", "욕할 것 같", "실망할 것 같", "다들 나를", "날 싫어")?.let { w ->
+            val q = clause(text, w)
+            return say("mind", "${HabitCalc.quoteRae(q)}. 누가 그렇게 말했는데? 아무도 안 했거든. 오빠 혼자 정해 놓고 혼자 속상해하는 거잖아.", q)
         }
-        find("어차피" to "어차피", "늦었" to "늦었다", "안 될 거" to "안 될 거다", "못 할 거" to "못 할 거다",
-            "망할 거" to "망할 거다", "망할 것" to "망할 거다", "떨어질 거" to "떨어질 거다")?.let { d ->
-            return "'$d'${HabitCalc.iraGo(d).removePrefix(d).removeSuffix("고")}니, 아직 일어나지도 않은 일이거든. ${e}지금 딱 하나만 해.".trim()
+        find("어차피", "늦었", "안 될 거", "못 할 거", "망할 거", "망할 것", "떨어질 거")?.let { w ->
+            val q = clause(text, w)
+            return say("future", if (ev != null) "${HabitCalc.quoteRae(q)}. 해 보지도 않고 결과부터 정했네? $ev 그러니까 지금 하나만 해."
+                else "${HabitCalc.quoteRae(q)}. 해 보지도 않고 결과부터 정했네? 그냥 지금 하나만 해 봐.", q)
         }
-        find("한심" to "한심하다", "쓰레기" to "쓰레기", "바보" to "바보", "루저" to "루저", "실패자" to "실패자",
-            "멍청" to "멍청하다", "못난" to "못났다")?.let { d ->
-            return "누가 우리 오빠한테 '$d'래. 오빠라도 그렇게 부르면 안 돼. ${e}$show".trim()
+        find("한심", "쓰레기", "바보", "루저", "실패자", "멍청", "못난")?.let { w ->
+            val q = clause(text, w)
+            return say("label", if (ev != null) "${HabitCalc.quoteRae(q)}. 남이 오빠한테 그러면 나 가만 안 있거든? 오빠가 오빠한테 그러는 것도 똑같아. $ev"
+                else "${HabitCalc.quoteRae(q)}. 남이 오빠한테 그러면 나 가만 안 있거든? 오빠가 오빠한테 그러는 것도 똑같아.", q)
         }
-        find("해야 하는데" to "해야 하는데", "해야 했는데" to "해야 했는데", "했어야" to "했어야 했는데", "하면 안 되는데" to "하면 안 되는데")?.let { d ->
-            return "'$d'만 붙잡고 있으면 더 무거워져. 지금 할 수 있는 거 딱 하나만 해. 나 옆에서 볼 거야."
+        find("해야 하는데", "해야 했는데", "했어야", "하면 안 되는데")?.let { w ->
+            val q = clause(text, w)
+            return say("should", "또 ${HabitCalc.quoteRae(q)}. 그 말 백 번 해 봤자 안 움직이잖아. 지금 딱 하나만 하면 끝나는 거야.", q)
         }
         return null
     }
 
     /**
-     * 정령이 성우에게 직접 하는 말. 툭툭 던지는 여동생 말투로, 주도권은 정령이 쥔다. 되묻지 않는다.
-     * 그날 적은 글을 기억해서 말하고, 사람과 이어진 날은 기뻐하고, 마지막은 성우가 해낸 일로 끝낸다.
+     * 정령 탭에서 정령이 오빠한테 하는 말. 툭툭 던지는 여동생 말투로, 주도권은 정령이 쥔다.
+     * 오빠가 적은 글을 되받아치고, 기록을 근거로 들이밀고, 마지막은 오빠가 실제로 한 일로 끝낸다.
      * peopleDaysRecent: 최근 4일 중 누군가와 이어진 글이 있던 날 수 (오늘 제외)
      */
-    fun lines(now: LocalDateTime, today: SpiritDay, yesterday: SpiritDay?, peopleDaysRecent: Int): List<String> {
-        // 말투: 툭툭 던지는 여동생 (사용자가 고름). 단계와 상관없이 같은 말투
-        val out = mutableListOf<String>()
+    fun lines(now: LocalDateTime, today: SpiritDay, yesterday: SpiritDay?, peopleDaysRecent: Int): List<Say> {
+        val out = mutableListOf<Say>()
         out += when (now.hour) {
-            in 5..10 -> "오빠, 일어났네. 오늘도 내가 옆에서 볼 거야."
-            in 11..16 -> "왔어? 나 계속 여기 있었거든."
-            in 17..21 -> "오빠, 오늘 하루 나도 다 보고 있었어."
-            else -> "아직 안 자네. 나도 안 자고 있었어."
+            in 5..10 -> Say("day.open.morning", "일어났네? 오늘 뭐 하는지 내가 다 볼 거니까 각오해.")
+            in 11..16 -> Say("day.open.day", "왔어? 오늘 뭐 했는지 내가 다 보고 있었거든.")
+            in 17..21 -> Say("day.open.evening", "왔네. 오늘 하루 어땠는지 내가 말해 줄게.")
+            else -> Say("day.open.night", "아직도 안 자? 그럼 오늘 얘기나 좀 하자.")
         }
 
         val notes = today.notes.filter { !it.time.isAfter(now) }.sortedBy { it.time }
@@ -143,34 +161,40 @@ object SpiritCalc {
         if (last != null) {
             val q = HabitCalc.firstSentence(last.text)
             val m = java.time.Duration.between(last.time, now).toMinutes()
-            val where = if (last.place.isNotBlank()) "${last.place}에서 " else ""
+            val vars = buildMap {
+                put("q", q)
+                if (m < 600) put("ago", HabitCalc.ago(m))
+                if (last.place.isNotBlank()) put("place", last.place)
+            }
             val whenText = if (m < 600) "${HabitCalc.ago(m)} 전에 " else "오늘 "
-            out += "$whenText$where'$q'${HabitCalc.iraGo(q).removePrefix(q)} 적었잖아. 나 그거 다 기억해."
+            val where = if (last.place.isNotBlank()) "${last.place}에서 " else ""
+            out += Say("day.note" + (if (m < 600) ".ago" else "") + (if (last.place.isNotBlank()) ".place" else ""),
+                "$whenText$where${HabitCalc.quoteRago(q)} 적었더라? 내가 그거 못 본 줄 알았지?", vars)
         }
-        // 오늘 적은 글 중 생각이 한쪽으로 치우친 말이 있으면 가족처럼 바로잡아 준다
+        // 오늘 적은 글 중 생각이 한쪽으로 치우친 말이 있으면 바로잡는다
         val ev = evidence(today, "오늘") ?: evidence(yesterday, "어제")
         notes.asReversed().firstNotNullOfOrNull { reframe(it.text, ev) }?.let { out += it }
 
-        val people = notes.lastOrNull(::withPeople)
-        if (people != null) {
-            out += if (people == last) "사람이랑 얘기한 날이네. 이런 날은 나도 빛이 더 맑아지거든."
-            else "오늘 사람이랑 얘기도 했잖아. 이런 날은 나도 빛이 더 맑아지거든."
+        if (notes.any(::withPeople)) {
+            out += Say("day.people", "오늘 사람이랑 얘기도 했더라? 그런 날은 확실히 덜 처지잖아.")
         } else if (peopleDaysRecent == 0 && now.hour in 10..21) {
-            out += "요즘 오빠 누구랑 얘기한 날이 안 보여. 오늘은 한 명한테만 연락해. 짧게라도."
+            out += Say("day.people.none", "요즘 누구랑 얘기한 날이 하나도 없던데? 오늘은 한 명한테 연락이라도 해. 짧게라도 돼.")
         }
 
         val g = gains(today)
         fun has(f: Feed) = g.firstOrNull { it.feed == f }
-        val good = when {
-            has(Feed.PLAN) != null -> "오늘 플래너 ${today.planDone}개 지켰잖아. 오빠가 정한 거 오빠가 지킨 거야."
-            has(Feed.MEAL) != null -> "오늘 공부 ${HabitCalc.minText(today.studyMin)} 한 거, 그거 오빠가 해낸 거야. 덕분에 나 배불러."
-            has(Feed.NOTICE) != null -> "폰 앞에서 한 번 멈췄잖아. 그거 제일 어려운 건데 해냈어."
-            yesterday?.sleptOnPlan == true -> "어젯밤 약속한 시간에 누웠잖아. 덕분에 나도 푹 잤어."
-            has(Feed.PLAY) != null -> "오늘 ${"%,d".format(today.steps)}걸음 같이 걸었잖아. 나 신났어."
-            has(Feed.PET) != null -> "오늘 마음 글로 남긴 거 잘했어. 그게 나 쓰다듬어 주는 거거든."
-            else -> "오늘은 아직 조용하네. 괜찮아, 나 여기 있어."
+        out += when {
+            has(Feed.PLAN) != null -> Say("day.good.plan",
+                "플래너 ${today.planDone}개 지켰더라? 자기가 정한 거 자기가 지킨 거니까 그건 인정.", mapOf("n" to "${today.planDone}"))
+            has(Feed.MEAL) != null -> Say("day.good.study",
+                "오늘 공부 ${HabitCalc.minText(today.studyMin)} 한 건 인정. 내일도 그 정도는 하자.", mapOf("study" to HabitCalc.minText(today.studyMin)))
+            has(Feed.NOTICE) != null -> Say("day.good.notice", "폰 하다가 멈춘 거, 그거 쉬운 거 아니거든? 그건 잘했어.")
+            yesterday?.sleptOnPlan == true -> Say("day.good.slept", "어젯밤 약속한 시간에 누운 건 잘했어. 오늘도 그렇게 해.")
+            has(Feed.PLAY) != null -> Say("day.good.walk",
+                "오늘 ${"%,d".format(today.steps)}걸음 걸었더라? 방에만 있는 것보다 훨씬 낫잖아.", mapOf("steps" to "%,d".format(today.steps)))
+            has(Feed.PET) != null -> Say("day.good.note", "오늘 마음 적어 둔 건 잘했어. 적어 놔야 내가 뭐라도 말해 주지.")
+            else -> Say("day.good.none", "오늘은 아직 한 게 별로 없네? 지금부터 하나만 해. 그래야 내가 할 말이 생기지.")
         }
-        out += good
         return out
     }
 }

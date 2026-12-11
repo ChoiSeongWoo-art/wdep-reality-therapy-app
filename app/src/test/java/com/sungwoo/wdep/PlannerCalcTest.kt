@@ -39,17 +39,17 @@ class PlannerCalcTest {
 
     @Test
     fun nudgeNamesSubjectAndTime() {
-        val lines = PlannerCalc.nudge(t(18, 52), stats, "인스타그램", 14, 0, 1)
+        val lines = PlannerCalc.nudge(t(18, 52), stats, "인스타그램", 14, 0, 1).map { it.text }
         assertEquals(listOf(
-            "오빠. 지금 통계 과제 시간이야.",
-            "오후 6:30부터 오후 8:00까지 통계 과제를 한다고 오빠가 직접 적어 놨거든. 근데 인스타그램 14분째야.",
-            "오늘 계획 1개 지켰잖아. 이것도 지킬 수 있어.",
-            "폰 내려놓고 지금 바로 통계 과제를 펴. 공부 시작은 내가 눌러 줄게.",
+            "오빠, 지금 통계 과제 시간이거든?",
+            "오후 6:30부터 오후 8:00까지 통계 과제를 한다고 적어 놓은 거 오빠잖아. 근데 지금 인스타그램 14분째야.",
+            "오늘 계획 1개 지켜 놓고 이건 안 지킬 거야?",
+            "폰 엎어 놓고 바로 통계 과제를 펴. 공부 시작은 내가 눌러 줄게.",
         ), lines)
         val started = PlannerCalc.nudge(t(19, 10), stats, "유튜브", 12, 25, 0)
-        assertEquals("이번 시간에 벌써 25분 했잖아. 그거 여기서 버리지 마.", started[2])
+        assertEquals("이번 시간에 벌써 25분 해 놓고 여기서 놓으면 아깝잖아.", started[2].text)
         val none = PlannerCalc.nudge(t(19, 10), stats, "유튜브", 12, 0, 0)
-        assertEquals("아직 이번 시간 시작도 안 했어. 지금 시작하면 그래도 50분 남았어.", none[2])
+        assertEquals("아직 시작도 안 했더라? 지금 하면 그래도 50분 남았어.", none[2].text)
     }
 
     @Test

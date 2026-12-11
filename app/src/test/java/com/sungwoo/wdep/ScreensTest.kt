@@ -249,6 +249,18 @@ class ScreensTest {
     }
 
     @Test
+    fun voiceFixScreen() {
+        val d = LocalDate.of(2026, 12, 10)
+        val b = PlanBlock(3, d, LocalTime.of(18, 30), LocalTime.of(20, 0), "통계 과제")
+        val lines = PlannerCalc.nudge(d.atTime(18, 52), b, "인스타그램", 14, 0, 1)
+        rule.setContent { AppTheme { VoiceFixDialog(lines, { _, _ -> }, {}) } }
+        rule.onNodeWithText(lines[1].text).performClick()
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(800)
+        shot("17-이건-아니야", idle = false)
+    }
+
+    @Test
     fun noteScreen() {
         rule.setContent {
             AppTheme {

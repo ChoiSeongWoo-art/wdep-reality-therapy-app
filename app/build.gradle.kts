@@ -20,8 +20,8 @@ android {
         applicationId = "com.sungwoo.wdep"
         minSdk = 33
         targetSdk = 36
-        versionCode = 15
-        versionName = "3.1"
+        versionCode = 16
+        versionName = "3.2"
     }
 
     buildTypes {

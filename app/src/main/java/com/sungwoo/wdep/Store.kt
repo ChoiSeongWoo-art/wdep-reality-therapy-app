@@ -119,6 +119,25 @@ class Store(ctx: Context) {
         p.edit().putString("planBlocks", a.toString()).apply()
     }
 
+    // ---------- 정령 말투: 오빠가 '이건 아니야'를 누르고 고쳐 쓴 말 ----------
+    fun voiceFixes(): List<VoiceFix> {
+        val a = runCatching { JSONArray(p.getString("voiceFixes", "[]")!!) }.getOrDefault(JSONArray())
+        return (0 until a.length()).mapNotNull { runCatching { VoiceFix.from(a.getJSONObject(it)) }.getOrNull() }
+    }
+
+    fun addVoiceFix(say: Say, mine: String) {
+        val f = VoiceFix(say.key, say.text, mine.trim(), Voice.template(mine, say.vars), LocalDateTime.now().withNano(0).toString())
+        val a = JSONArray()
+        (voiceFixes() + f).takeLast(200).forEach { a.put(it.toJson()) }
+        p.edit().putString("voiceFixes", a.toString()).apply()
+    }
+
+    fun deleteVoiceFix(at: String) {
+        val a = JSONArray()
+        voiceFixes().filter { it.at != at }.forEach { a.put(it.toJson()) }
+        p.edit().putString("voiceFixes", a.toString()).apply()
+    }
+
     // ---------- 키우는 정령 ----------
     var spiritName: String
         get() = p.getString("spiritName", "물방울") ?: "물방울"

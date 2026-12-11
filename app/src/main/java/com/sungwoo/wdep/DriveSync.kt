@@ -164,6 +164,9 @@ object DriveSync {
                 if (l == null || d.isAfter(l)) store.driveLastDate = d
                 d = d.plusDays(1)
             }
+            // 오빠가 고쳐 준 정령 말투. 아침에 하루 얘기를 쓸 때 이 말투를 따르게 한다
+            val fixes = store.voiceFixes()
+            if (fixes.isNotEmpty()) putFile(token, folder, "정령 말투 고친 것.txt", Voice.examplesText(fixes))
         }
         store.driveStatus = "${UsageCalc.clock(LocalDateTime.now())}에 ${yesterday} 기록까지 올렸어요."
     }
