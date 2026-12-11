@@ -187,7 +187,7 @@ class ScreensTest {
         shot("01-정령")
         rule.onNodeWithText("생각 따지기").performScrollTo()
         shot("18-정령-실험")
-        rule.onNodeWithText("일주일 숙제").performScrollTo()
+        rule.onNodeWithText("이걸로 할게").performScrollTo()
         shot("20-정령-숙제")
         rule.onNodeWithText("새 약속").performScrollTo()
         shot("19-정령-각본")

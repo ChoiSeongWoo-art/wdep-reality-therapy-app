@@ -388,7 +388,7 @@ private fun Waiting(hasFile: Boolean, pulse: Float) {
             Brush.radialGradient(listOf(Color.White, Water.copy(alpha = 0.55f), Color.Transparent)), CircleShape))
         Spacer(Modifier.height(18.dp))
         Text(
-            if (hasFile) "이 휴대폰에서는 3D를 그리지 못했어요" else "VRoid 정령 파일을 넣으면\n여기서 3D로 움직여요",
+            if (hasFile) "이 폰에서는 3D가 안 그려진다" else "VRoid 파일 넣으면\n여기서 3D로 움직인다",
             fontSize = 13.sp, color = Sub, lineHeight = 19.sp,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
