@@ -8,6 +8,9 @@ import android.view.View
 import android.view.WindowManager
 import android.os.Process
 import androidx.compose.ui.test.*
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import org.json.JSONArray
@@ -241,6 +244,23 @@ class ScreensTest {
             rule.mainClock.advanceTimeBy(800)
             shot("12-생애사-새로쓰기", idle = false)
         }
+    }
+
+    @Test
+    fun figures() {
+        rule.setContent {
+            AppTheme {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    SpiritFigure(2, 0, androidx.compose.ui.Modifier.fillMaxWidth().weight(1.3f), animate = false)
+                    androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth().weight(1f)) {
+                        listOf(0, 1, 3, 4).forEach { st ->
+                            SpiritFigure(st, 0, androidx.compose.ui.Modifier.weight(1f).fillMaxHeight(), animate = false)
+                        }
+                    }
+                }
+            }
+        }
+        shot("30-정령-모습")
     }
 
     @Test
