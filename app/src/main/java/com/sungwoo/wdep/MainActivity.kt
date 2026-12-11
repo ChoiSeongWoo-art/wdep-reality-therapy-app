@@ -72,18 +72,24 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-internal fun MainScreen(tick: Int) {
+internal fun MainScreen(tick: Int, now: () -> java.time.LocalDateTime = { java.time.LocalDateTime.now() }) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("오늘 점검", "수면", "활동", "기록", "설정")
+    val tabs = listOf("정령", "수면", "활동", "설정")
+    val icons = listOf("✦", "☾", "◷", "⚙")
     Scaffold(
         containerColor = Paper,
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFFECE8DF)) {
+            NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
                 tabs.forEachIndexed { i, t ->
                     NavigationBarItem(
                         selected = tab == i, onClick = { tab = i },
-                        icon = { Text(listOf("W", "☾", "◷", "≡", "⚙")[i], fontWeight = FontWeight.Bold) },
-                        label = { Text(t) }
+                        icon = { Text(icons[i], fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+                        label = { Text(t, fontSize = 12.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Accent, selectedTextColor = Accent,
+                            unselectedIconColor = Color(0xFFB0B8C1), unselectedTextColor = Color(0xFFB0B8C1),
+                            indicatorColor = Color.Transparent,
+                        ),
                     )
                 }
             }
@@ -91,324 +97,10 @@ internal fun MainScreen(tick: Int) {
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
-                0 -> WdepTab()
+                0 -> SpiritTab(tick, now)
                 1 -> SleepTab(tick)
                 2 -> ActivityTab(tick)
-                3 -> RecordsTab()
                 else -> SettingsTab(tick)
-            }
-        }
-    }
-}
-
-// ───────────────────────── 오늘 점검 (WDEP) ─────────────────────────
-
-@Composable
-private fun WdepTab() {
-    val ctx = LocalContext.current
-    val store = remember { Store(ctx) }
-    // 저장하기 전까지 쓰던 답은 휴대폰에 임시로 보관한다 (탭을 옮기거나 앱이 닫혀도 남음)
-    val d0 = remember { store.draft }
-    var want by remember { mutableStateOf(d0.optString("want")) }
-    var needs by remember { mutableStateOf(d0.optJSONArray("needs").strings().toSet()) }
-    var doing by remember { mutableStateOf(d0.optString("doing")) }
-    var thinking by remember { mutableStateOf(d0.optString("thinking")) }
-    var feeling by remember { mutableStateOf(d0.optString("feeling")) }
-    var body by remember { mutableStateOf(d0.optString("body")) }
-    var evalChoice by remember { mutableStateOf(d0.optString("evalChoice")) }
-    var evalReason by remember { mutableStateOf(d0.optString("evalReason")) }
-    var plan by remember { mutableStateOf(d0.optString("plan")) }
-    var planWhen by remember { mutableStateOf(d0.optString("planWhen")) }
-    var samic by remember { mutableStateOf(d0.optJSONArray("samic").strings().mapNotNull { it.toIntOrNull() }.toSet()) }
-    var confirmClear by remember { mutableStateOf(false) }
-    // 아직 지켰는지 표시하지 않은 가장 최근 계획 (오늘 점검을 시작하기 전에 먼저 돌아본다)
-    var pending by remember { mutableStateOf(store.records().firstOrNull { it.kept.isEmpty() && it.plan.isNotBlank() }) }
-    var missed by remember { mutableStateOf<WdepRecord?>(null) }
-    var keptMsg by remember { mutableStateOf(false) }
-    var prevPlan by remember { mutableStateOf(d0.optString("prevPlan")) }
-    val hasDraft = listOf(want, doing, thinking, feeling, body, evalChoice, evalReason, plan, planWhen).any { it.isNotBlank() } ||
-        needs.isNotEmpty() || samic.isNotEmpty()
-
-    LaunchedEffect(want, needs, doing, thinking, feeling, body, evalChoice, evalReason, plan, planWhen, samic, prevPlan) {
-        store.draft = JSONObject()
-            .put("want", want).put("needs", JSONArray(needs.toList())).put("doing", doing)
-            .put("thinking", thinking).put("feeling", feeling).put("body", body)
-            .put("evalChoice", evalChoice).put("evalReason", evalReason)
-            .put("plan", plan).put("planWhen", planWhen)
-            .put("samic", JSONArray(samic.map { it.toString() }))
-            .put("prevPlan", prevPlan)
-    }
-
-    fun clearAll() {
-        want = ""; needs = emptySet(); doing = ""; thinking = ""; feeling = ""; body = ""
-        evalChoice = ""; evalReason = ""; plan = ""; planWhen = ""; samic = emptySet(); prevPlan = ""
-        store.clearDraft()
-    }
-
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("오늘 점검", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("위에서부터 순서대로 답해 보세요. 막히거나 확인받고 싶으면 단계마다 'Claude에게 물어보기'를 누르세요.", color = Color.Gray)
-        pending?.let { r ->
-            PlanCard("지난 계획, 지켰나요?") {
-                Text("W: ${r.want}", fontSize = 14.sp)
-                Text("P: ${r.plan}" + if (r.planWhen.isNotBlank()) " (${r.planWhen})" else "", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text("${r.createdAt.take(10)}에 세운 계획이에요. 이유보다 사실만 골라 주세요.", fontSize = 12.sp, color = Color.Gray)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        store.saveRecord(r.copy(kept = "지켰어요")); pending = null; keptMsg = true
-                    }) { Text("지켰어요") }
-                    OutlinedButton(onClick = {
-                        store.saveRecord(r.copy(kept = "못 지켰어요")); pending = null; missed = r
-                    }) { Text("못 지켰어요") }
-                }
-            }
-        }
-        if (keptMsg) {
-            PlanCard("지켰어요") {
-                Text("같은 계획을 이어 가도 되고, 한 단계 더 해 볼 계획을 새로 세워도 돼요.", fontSize = 14.sp)
-                TextButton(onClick = { keptMsg = false }) { Text("닫기") }
-            }
-        }
-        missed?.let { r ->
-            PlanCard("못 지킨 계획, 더 작게 다시 세워 볼까요?") {
-                Text("현실치료에서는 못 지킨 까닭을 따지기보다, 바로 할 수 있을 만큼 작은 계획을 다시 세워요.", fontSize = 14.sp)
-                Text("예: '0시 30분에 폰 두고 눕기' 대신 '0시 30분에 폰 충전기를 책상에 꽂아 두기'", fontSize = 13.sp, color = Color.Gray)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        want = r.want; needs = r.needs.toSet(); plan = ""; planWhen = ""; samic = emptySet()
-                        prevPlan = r.plan; missed = null
-                    }) { Text("같은 W로 다시 세우기") }
-                    TextButton(onClick = { missed = null }) { Text("나중에") }
-                }
-            }
-        }
-        if (hasDraft) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("쓰던 내용은 저장하기 전까지 남아 있어요.", fontSize = 13.sp, color = Color.Gray, modifier = Modifier.weight(1f))
-                TextButton(onClick = { confirmClear = true }) { Text("지우고 새로 쓰기", color = Warn, fontSize = 13.sp) }
-            }
-        }
-        val draft = {
-            AskClaude.Draft(
-                want, NEEDS.filter { it in needs }, doing, thinking, feeling, body,
-                evalChoice, evalReason, plan, planWhen, SAMIC.filterIndexed { i, _ -> i in samic }.map { it.substringBefore(" (") }
-            )
-        }
-
-        Step("W", "원하는 것")
-        Field(want, { want = it }, "내가 정말 원하는 건 뭔가요?", "예: 아침에 개운하게 일어나서 1교시 듣기")
-        Text("그 밑에 있는 욕구 (여러 개 골라도 돼요)", fontSize = 14.sp)
-        FlowChips(NEEDS, needs) { n -> needs = if (n in needs) needs - n else needs + n }
-        AskButton { AskClaude.send(ctx, "W", draft()) }
-
-        Step("D", "지금 하는 행동 (전체행동)")
-        Text("앞바퀴: 내가 직접 바꿀 수 있어요", color = Accent, fontSize = 13.sp)
-        Field(doing, { doing = it }, "행동하기: 그걸 위해 지금 무엇을 하고 있나요?", "예: 새벽 2시까지 유튜브 보기")
-        Field(thinking, { thinking = it }, "생각하기: 그때 무슨 생각을 하나요?", "예: 오늘 한 게 없으니 이거라도 봐야지")
-        Text("뒷바퀴: 앞바퀴를 바꾸면 따라 바뀌어요", color = Accent, fontSize = 13.sp)
-        Field(feeling, { feeling = it }, "느끼기: 어떤 감정이 드나요?", "예: 불안, 무기력")
-        Field(body, { body = it }, "생리 반응: 몸은 어떤가요?", "예: 눈이 뻑뻑하고 다음 날 피곤함")
-        AskButton { AskClaude.send(ctx, "D", draft()) }
-
-        Step("E", "자기평가")
-        Text("지금 하는 행동이 원하는 걸 얻는 데 도움이 되나요?", fontSize = 15.sp)
-        FlowChips(EVAL_CHOICES, setOf(evalChoice)) { evalChoice = it }
-        Field(evalReason, { evalReason = it }, "왜 그렇게 생각하나요?", "")
-        AskButton { AskClaude.send(ctx, "E", draft()) }
-
-        Step("P", "계획")
-        if (prevPlan.isNotBlank()) {
-            Text("지난번에 못 지킨 계획: $prevPlan", fontSize = 13.sp, color = Warn)
-            Text("이번에는 그보다 작고, 오늘 바로 할 수 있는 것으로 세워 보세요.", fontSize = 13.sp, color = Color.Gray)
-        }
-        Field(plan, { plan = it }, "무엇을 할 건가요?", "예: 0시 30분에 폰을 책상에 두고 눕기")
-        Field(planWhen, { planWhen = it }, "언제부터, 언제?", "예: 오늘 밤부터 7일 동안")
-        Text("SAMIC3: 모두 체크해야 저장돼요", fontWeight = FontWeight.SemiBold)
-        SAMIC.forEachIndexed { i, s ->
-            Row(
-                Modifier.fillMaxWidth().clickable { samic = if (i in samic) samic - i else samic + i },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Checkbox(checked = i in samic, onCheckedChange = { samic = if (it) samic + i else samic - i })
-                Text(s, fontSize = 14.sp)
-            }
-        }
-        AskButton { AskClaude.send(ctx, "P", draft()) }
-
-        Button(
-            onClick = {
-                val missing = buildList {
-                    if (want.isBlank()) add("W")
-                    if (doing.isBlank()) add("D 행동하기")
-                    if (evalChoice.isEmpty()) add("E")
-                    if (plan.isBlank()) add("P")
-                    if (samic.size < SAMIC.size) add("SAMIC3 ${SAMIC.size - samic.size}개")
-                }
-                if (missing.isNotEmpty()) {
-                    Toast.makeText(ctx, "아직 비어 있어요: ${missing.joinToString(", ")}", Toast.LENGTH_LONG).show()
-                } else {
-                    store.saveRecord(
-                        WdepRecord(
-                            System.currentTimeMillis(), LocalDateTime.now().withNano(0).toString(),
-                            want.trim(), NEEDS.filter { it in needs }, doing.trim(), thinking.trim(),
-                            feeling.trim(), body.trim(), evalChoice, evalReason.trim(),
-                            plan.trim(), planWhen.trim(), ""
-                        )
-                    )
-                    clearAll()
-                    Toast.makeText(ctx, "저장했어요. '기록' 탭에서 볼 수 있어요.", Toast.LENGTH_SHORT).show()
-                }
-            },
-            modifier = Modifier.fillMaxWidth().height(52.dp)
-        ) { Text("저장하기", fontSize = 17.sp) }
-        Spacer(Modifier.height(24.dp))
-    }
-
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("쓰던 내용을 지울까요?") },
-            text = { Text("저장하지 않은 답이 모두 지워져요.") },
-            confirmButton = { TextButton(onClick = { clearAll(); confirmClear = false }) { Text("지우기", color = Warn) } },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("취소") } }
-        )
-    }
-}
-
-@Composable
-private fun PlanCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D6))) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            content()
-        }
-    }
-}
-
-@Composable
-private fun AskButton(onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
-        Text("Claude에게 물어보기", fontSize = 13.sp, color = Accent)
-    }
-}
-
-@Composable
-private fun Step(letter: String, title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
-        Box(
-            Modifier.size(34.dp).background(Accent, RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
-        ) { Text(letter, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-        Spacer(Modifier.width(10.dp))
-        Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun Field(value: String, onChange: (String) -> Unit, label: String, hint: String) {
-    OutlinedTextField(
-        value = value, onValueChange = onChange,
-        label = { Text(label) },
-        placeholder = { if (hint.isNotEmpty()) Text(hint) },
-        modifier = Modifier.fillMaxWidth()
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FlowChips(options: List<String>, selected: Set<String>, onClick: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { o ->
-            FilterChip(selected = o in selected, onClick = { onClick(o) }, label = { Text(o) })
-        }
-    }
-}
-
-// ───────────────────────── 기록 ─────────────────────────
-
-@Composable
-private fun RecordsTab() {
-    val ctx = LocalContext.current
-    val store = remember { Store(ctx) }
-    var records by remember { mutableStateOf(store.records()) }
-    var confirmDelete by remember { mutableStateOf<WdepRecord?>(null) }
-
-    if (records.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("아직 저장한 점검이 없어요.", color = Color.Gray)
-        }
-        return
-    }
-    LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(vertical = 16.dp)
-    ) {
-        item { Text("기록", fontSize = 26.sp, fontWeight = FontWeight.Bold) }
-        item { KeptSummary(records) }
-        items(records, key = { it.id }) { r ->
-            var open by remember { mutableStateOf(false) }
-            Card(Modifier.fillMaxWidth().clickable { open = !open }) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(LocalDateTime.parse(r.createdAt).format(DateTimeFormatter.ofPattern("M월 d일 HH:mm")), color = Color.Gray, fontSize = 12.sp)
-                    Text("W  ${r.want}", fontWeight = FontWeight.SemiBold)
-                    Text("P  ${r.plan}" + if (r.planWhen.isNotBlank()) " (${r.planWhen})" else "")
-                    if (open) {
-                        if (r.needs.isNotEmpty()) Text("욕구: ${r.needs.joinToString(", ")}", fontSize = 14.sp)
-                        Text("D 행동: ${r.doing}", fontSize = 14.sp)
-                        if (r.thinking.isNotBlank()) Text("   생각: ${r.thinking}", fontSize = 14.sp)
-                        if (r.feeling.isNotBlank()) Text("   느낌: ${r.feeling}", fontSize = 14.sp)
-                        if (r.body.isNotBlank()) Text("   몸: ${r.body}", fontSize = 14.sp)
-                        Text("E ${r.evalChoice}" + if (r.evalReason.isNotBlank()) " — ${r.evalReason}" else "", fontSize = 14.sp)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        listOf("지켰어요", "못 지켰어요").forEach { k ->
-                            FilterChip(selected = r.kept == k, onClick = {
-                                store.saveRecord(r.copy(kept = if (r.kept == k) "" else k))
-                                records = store.records()
-                            }, label = { Text(k) })
-                        }
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { confirmDelete = r }) { Text("삭제", color = Warn) }
-                    }
-                }
-            }
-        }
-    }
-    confirmDelete?.let { r ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text("이 기록을 지울까요?") },
-            text = { Text("지운 기록은 되살릴 수 없어요.") },
-            confirmButton = {
-                TextButton(onClick = { store.deleteRecord(r.id); records = store.records(); confirmDelete = null }) { Text("지우기", color = Warn) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("취소") } }
-        )
-    }
-}
-
-/** 최근 7일 동안 저장한 계획을 몇 개 지켰는지 */
-@Composable
-private fun KeptSummary(records: List<WdepRecord>) {
-    val since = LocalDateTime.now().minusDays(7)
-    val recent = records.filter { r ->
-        runCatching { LocalDateTime.parse(r.createdAt) }.getOrNull()?.isAfter(since) == true
-    }
-    val kept = recent.count { it.kept == "지켰어요" }
-    val missed = recent.count { it.kept == "못 지켰어요" }
-    val unmarked = recent.size - kept - missed
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE6EFE4))) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("최근 7일", color = Color.Gray, fontSize = 13.sp)
-            if (recent.isEmpty()) {
-                Text("최근 7일 동안 저장한 계획이 없어요.")
-            } else {
-                Text("계획 ${recent.size}개 중 ${kept}개 지켰어요", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("못 지킴 ${missed}개 · 아직 표시 안 함 ${unmarked}개", fontSize = 13.sp, color = Color.DarkGray)
             }
         }
     }

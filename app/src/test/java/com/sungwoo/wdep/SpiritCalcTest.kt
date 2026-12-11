@@ -1,0 +1,63 @@
+package com.sungwoo.wdep
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+class SpiritCalcTest {
+    private val day = LocalDate.of(2026, 12, 11)
+    private fun at(h: Int, m: Int = 0) = day.atTime(h, m)
+
+    @Test fun onlyGoodThingsGivePoints() {
+        val g = SpiritCalc.gains(SpiritDay(day, studyMin = 70, sleptOnPlan = true, steps = 6200,
+            notes = listOf(Note(1, at(13), "친구랑 학식 먹었다")), noticed = 2, changed = 1))
+        assertEquals(listOf(Feed.MEAL, Feed.SLEEP, Feed.PLAY, Feed.PET, Feed.NOTICE, Feed.PEOPLE), g.map { it.feed })
+        assertEquals(7 + 5 + 6 + 2 + 6 + 4, g.sumOf { it.points })
+        // 아무것도 안 한 날도 깎이지 않는다
+        assertTrue(SpiritCalc.gains(SpiritDay(day)).isEmpty())
+    }
+
+    @Test fun stages() {
+        assertEquals(0, SpiritCalc.stageIndex(0))
+        assertEquals(1, SpiritCalc.stageIndex(60))
+        assertEquals(4, SpiritCalc.stageIndex(5000))
+        assertEquals(0.5f, SpiritCalc.progress(30), 0.001f)
+        assertEquals(1f, SpiritCalc.progress(5000), 0.001f)
+        assertNull(SpiritCalc.toNext(5000))
+        assertEquals(10, SpiritCalc.toNext(50))
+    }
+
+    @Test fun reframesDistortionWithEvidence() {
+        val ev = SpiritCalc.evidence(SpiritDay(day, studyMin = 40, steps = 5000), "어제")
+        assertEquals("어제 공부 40분 했고 5,000걸음 걸었거든?", ev)
+        assertEquals("또 '맨날'이라고 그러네. 어제 공부 40분 했고 5,000걸음 걸었거든? 기억 안 나면 내가 기록 보여 줄게.",
+            SpiritCalc.reframe("나는 맨날 이 모양이야", ev))
+        assertTrue(SpiritCalc.reframe("다들 나를 답답하게 볼 것 같았다", null)!!.contains("머릿속"))
+        assertTrue(SpiritCalc.reframe("어차피 늦었다", null)!!.startsWith("'어차피'라니"))
+        assertNull(SpiritCalc.reframe("오늘 학식 맛있었다", ev))
+    }
+
+    @Test fun linesRememberTheDayAndEndOnSomethingDone() {
+        val today = SpiritDay(day, studyMin = 70, steps = 6200, notes = listOf(
+            Note(1, at(12, 10), "친구랑 학식 먹었다", "학생식당"),
+            Note(2, at(16, 40), "다들 나를 답답하게 볼 것 같았다.", "월영동"),
+        ))
+        val lines = SpiritCalc.lines(at(19, 0), today, null, 2)
+        assertEquals("오빠, 오늘 하루 나도 다 보고 있었어.", lines[0])
+        assertEquals("2시간 20분 전에 월영동에서 '다들 나를 답답하게 볼 것 같았다'라고 적었잖아. 나 그거 다 기억해.", lines[1])
+        assertTrue(lines[2].contains("머릿속"))
+        assertEquals("오늘 사람이랑 얘기도 했잖아. 이런 날은 나도 빛이 더 맑아지거든.", lines[3])
+        assertEquals("오늘 공부 1시간 10분 한 거, 그거 오빠가 해낸 거야. 덕분에 나 배불러.", lines.last())
+        assertFalse(lines.last().contains("?"))
+    }
+
+    @Test fun nudgesTowardPeopleWhenQuiet() {
+        val lines = SpiritCalc.lines(LocalDateTime.of(2026, 12, 11, 15, 0), SpiritDay(day), null, 0)
+        assertTrue(lines.any { it.contains("한 명한테만 연락해") })
+        assertEquals("오늘은 아직 조용하네. 괜찮아, 나 여기 있어.", lines.last())
+    }
+}

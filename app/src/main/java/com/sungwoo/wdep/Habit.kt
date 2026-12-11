@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,7 +90,7 @@ object HabitCalc {
         return if (s.length > 40) s.take(38).trimEnd() + "…" else s
     }
 
-    private fun ago(min: Long): String = when {
+    fun ago(min: Long): String = when {
         min < 60 -> "${maxOf(1, min)}분"
         min % 60 == 0L -> "${min / 60}시간"
         else -> "${min / 60}시간 ${min % 60}분"
@@ -97,25 +98,36 @@ object HabitCalc {
 
     fun aYa(w: String) = w + when (batchim(w)) { true -> "아"; else -> "야" }
 
-    private fun minText(m: Int) = if (m >= 60) (if (m % 60 == 0) "${m / 60}시간" else "${m / 60}시간 ${m % 60}분") else "${m}분"
+    fun minText(m: Int) = if (m >= 60) (if (m % 60 == 0) "${m / 60}시간" else "${m / 60}시간 ${m % 60}분") else "${m}분"
+
+    /** 지금 대신 하면 좋을 일 하나 (시간대와 오늘 한 일을 보고 고른다) */
+    fun instead(now: LocalDateTime, studyMinToday: Int, stepsToday: Int): String = when {
+        now.hour >= 23 || now.hour < 5 -> "폰 충전기에 꽂아 놓고 누워. 지금."
+        now.hour in 9..22 && studyMinToday < 240 -> "공부 앱 켜고 딱 25분만 해. 그다음에 봐도 안 늦어."
+        stepsToday < 3000 -> "밖에 나가서 5분만 걸어. 바람 좀 쐬고 와."
+        else -> "물 한 잔 마시고 기지개 한 번 켜. 그거면 돼."
+    }
 
     /**
-     * 정령이 성우에게 직접, 반말로 건네는 말. 묻지 않고, 본 것과 그날 있었던 일만 말한다.
-     * good: 오늘 잘한 일 (예: 공부 시간). 있으면 마지막에 말한다.
+     * 정령이 폰 화면 위에 나타나서 하는 말. 툭툭 던지는 여동생 말투로, 주도권은 정령이 쥔다.
+     * 되묻지 않고, 그날 있었던 일과 오빠가 적은 말을 근거로 들고, 대신 할 일을 하나 정해 준다.
      */
-    fun message(name: String, now: LocalDateTime, app: String, minutesNow: Int, p: HeavyPattern?, note: Note?, studyMinToday: Int = 0): List<String> {
-        val call = if (name.isBlank()) "" else "${aYa(name)}, "
-        val out = mutableListOf("${call}지금 ${UsageCalc.clock(now)}이야. ${app} 켠 지 ${minutesNow}분 됐어.")
+    fun message(now: LocalDateTime, app: String, minutesNow: Int, p: HeavyPattern?, note: Note?,
+                studyMinToday: Int = 0, stepsToday: Int = 0): List<String> {
+        val out = mutableListOf("오빠, 또 $app ${minutesNow}분째야. 거기까지.")
         if (note != null) {
             val m = Duration.between(note.time, now).toMinutes()
             val q = firstSentence(note.text)
             val where = if (note.place.isNotBlank()) "${note.place}에서 " else ""
-            out += "${ago(m)} 전에 ${where}'$q'${iraGo(q).removePrefix(q)} 적었잖아. 그 마음이 아직 남아 있는 것 같아."
+            val ev = if (studyMinToday >= 10) "오늘 공부 ${minText(studyMinToday)} 했거든?" else null
+            out += SpiritCalc.reframe(note.text, ev)?.let { "${ago(m)} 전에 $where'$q'${iraGo(q).removePrefix(q)} 적었지. $it" }
+                ?: "${ago(m)} 전에 $where'$q'${iraGo(q).removePrefix(q)} 적었지. 그 마음 이거 본다고 안 풀려."
         }
         if (p != null) {
-            out += "지난 ${p.outOf}일 동안 이 시간쯤 ${eulReul(p.app)} 오래 본 날이 ${p.days}일이었어. 오늘도 그 흐름으로 가고 있어."
+            out += "지난 ${p.outOf}일 중에 ${p.days}일이나 이 시간에 ${eulReul(p.app)} 붙잡고 있었어. 오늘은 여기서 끊어."
         }
-        if (studyMinToday >= 10) out += "오늘 공부한 ${minText(studyMinToday)}은 네가 해낸 거야. 그 하루를 여기서 지켜도 돼."
+        out += instead(now, studyMinToday, stepsToday)
+        if (studyMinToday >= 10 && note == null) out += "오늘 공부 ${minText(studyMinToday)} 한 거 아깝잖아. 그거 지켜."
         return out
     }
 }
@@ -143,7 +155,8 @@ object HabitWatch {
             val b = minOf(seg.end, now)
             if (b.isAfter(a)) Duration.between(a, b).toMinutes().toInt() else 0
         } + (s.usage(today)?.study?.sum() ?: 0)
-        val lines = HabitCalc.message(s.callName, now, label, min, match, note, study)
+        val steps = s.move(today)?.steps?.sum() ?: 0
+        val lines = HabitCalc.message(now, label, min, match, note, study, steps)
         s.addNudge(now, label, min, match != null)
         ctx.startActivity(
             Intent(ctx, HabitNudgeActivity::class.java)
@@ -176,29 +189,49 @@ class HabitNudgeActivity : ComponentActivity() {
     }
 }
 
+/**
+ * 정령이 지금 쓰던 앱 위로 올라와서 말하는 화면. 뒤의 앱은 흐리게 보인다.
+ * 정령은 아래에서 떠오르고(3D 파일이 있으면 3D로 움직임), 말풍선에 한 줄씩 말이 나온다.
+ */
 @Composable
-internal fun HabitNudgeScreen(lines: List<String>, onNoticed: () -> Unit, onStop: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().background(Color(0xFFF6F8FC)).padding(horizontal = 28.dp, vertical = 40.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
+internal fun HabitNudgeScreen(lines: List<String>, onNoticed: () -> Unit, onStop: () -> Unit, animate: Boolean = true) {
+    var shown by remember { mutableStateOf(if (animate) 0 else lines.size) }
+    var rise by remember { mutableStateOf(!animate) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        rise = true
+        while (shown < lines.size) { kotlinx.coroutines.delay(if (shown == 0) 500 else 900); shown++ }
+    }
+    val lift by androidx.compose.animation.core.animateFloatAsState(
+        if (rise) 0f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 120f), label = "lift")
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Color(0x99101827))) {
         Column(
-            Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(28.dp)).padding(28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.Bottom,
         ) {
-            lines.forEachIndexed { i, l ->
-                Text(l, fontSize = if (i == 0) 22.sp else 17.sp, lineHeight = if (i == 0) 32.sp else 26.sp,
-                    fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
-                    color = if (i == 0) Color(0xFF1F2A3C) else Color(0xFF55627A))
+            // 말풍선
+            Column(
+                Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(26.dp)).padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                lines.take(shown).forEachIndexed { i, l ->
+                    Text(l, fontSize = if (i == 0) 20.sp else 16.sp, lineHeight = if (i == 0) 28.sp else 24.sp,
+                        fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
+                        color = if (i == 0) Color(0xFF191F28) else Color(0xFF4E5968))
+                }
+                if (shown < lines.size) Text("…", fontSize = 20.sp, color = Color(0xFF8B95A1))
             }
-        }
-        Spacer(Modifier.height(28.dp))
-        Button(onClick = onStop, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4C7BF4))) {
-            Text("여기서 멈출게", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        }
-        TextButton(onClick = onNoticed, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Text("알아차렸어, 조금만 더 쓸게", fontSize = 15.sp, color = Color(0xFF6B778C))
+            // 말풍선 꼬리와 정령
+            androidx.compose.foundation.layout.Box(
+                Modifier.fillMaxWidth().height(240.dp).graphicsLayer { translationY = lift * 600f },
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) { SpiritMini(Modifier.fillMaxSize()) }
+            Button(onClick = onStop, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3E8BE8))) {
+                Text("알았어, 그만할게", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(onClick = onNoticed, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                Text("알았어, 조금만 더", fontSize = 15.sp, color = Color(0xFFE5E8EB))
+            }
         }
     }
 }
@@ -209,21 +242,16 @@ internal fun HabitSection(tick: Int) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val store = remember(tick) { Store(ctx) }
     var on by remember(tick) { mutableStateOf(store.habitNudge) }
-    var name by remember(tick) { mutableStateOf(store.callName) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("폰을 오래 쓸 때 알려 주기", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("폰을 오래 쓸 때 정령이 나타나기", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(
-                "지난 2주 동안 같은 시간대에 같은 앱을 오래 쓴 날이 3일 넘으면, 그 상황에서 20분이 지날 때 화면에 짧은 글을 띄워요. " +
-                    "어떤 상황이든 한 시간에 60분 가까이 쓰면 띄워요. 접근성 권한이 켜져 있어야 해요.",
+                "지난 2주 동안 같은 시간대에 같은 앱을 오래 쓴 날이 3일 넘으면, 그 상황에서 20분이 지날 때 정령이 쓰던 앱 위로 나타나서 한마디 하고 대신 할 일을 정해 줘요. " +
+                    "어떤 상황이든 한 시간에 60분 가까이 쓰면 나타나요. 앱을 켜 두지 않아도 돼요. 접근성 권한이 켜져 있어야 해요.",
                 Modifier.weight(1f), fontSize = 14.sp, color = Color(0xFF55627A), lineHeight = 21.sp,
             )
             androidx.compose.material3.Switch(checked = on, onCheckedChange = { on = it; store.habitNudge = it })
         }
-        androidx.compose.material3.OutlinedTextField(
-            value = name, onValueChange = { name = it; store.callName = it },
-            label = { Text("글에서 부를 이름") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-        )
         val (n, c) = store.workThrough(Usage.sheetToday())
         if (n + c > 0) Text("오늘 알아차린 횟수 ${n}번, 그 자리에서 멈춘 횟수 ${c}번", fontSize = 14.sp, color = Color(0xFF4C7BF4))
     }

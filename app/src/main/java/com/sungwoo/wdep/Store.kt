@@ -97,13 +97,35 @@ class Store(ctx: Context) {
     /** 오늘 밤 '지금 잘게요'를 눌렀는지 */
     fun sleptTonight(): Boolean = p.getString("sleptKey", "") == nightKey().toString()
 
+    // ---------- 키우는 정령 ----------
+    var spiritName: String
+        get() = p.getString("spiritName", "물방울") ?: "물방울"
+        set(v) = p.edit().putString("spiritName", v.trim().ifEmpty { "물방울" }).apply()
+
+    /** 마지막으로 정령 화면을 봤을 때의 힘 (늘었으면 정령이 반긴다) */
+    var spiritSeen: Int
+        get() = p.getInt("spiritSeen", -1)
+        set(v) = p.edit().putInt("spiritSeen", v).apply()
+
+    /** 날마다 정령이 받은 힘. 원래 기록은 60일이 지나면 지워지므로 따로 남겨 두고, 줄어들지 않게 한다 */
+    fun spiritLedger(): Map<String, Int> {
+        val o = runCatching { JSONObject(p.getString("spiritLedger", "{}")!!) }.getOrDefault(JSONObject())
+        return o.keys().asSequence().associateWith { o.optInt(it) }
+    }
+
+    fun mergeSpiritLedger(points: Map<String, Int>) {
+        val o = runCatching { JSONObject(p.getString("spiritLedger", "{}")!!) }.getOrDefault(JSONObject())
+        points.forEach { (k, v) -> if (v > o.optInt(k, 0)) o.put(k, v) }
+        p.edit().putString("spiritLedger", o.toString()).apply()
+    }
+
     // ---------- 폰을 오래 쓰는 상황 알림과 훈습 ----------
     /** 습관 상황에서 문구 띄우기 */
     var habitNudge: Boolean
         get() = p.getBoolean("habitNudge", true)
         set(v) = p.edit().putBoolean("habitNudge", v).apply()
 
-    /** 문구에서 부를 이름 (밖에서 보듯 "성우는 …") */
+    /** 문구에서 부를 이름 */
     var callName: String
         get() = p.getString("callName", "성우") ?: "성우"
         set(v) = p.edit().putString("callName", v.trim()).apply()

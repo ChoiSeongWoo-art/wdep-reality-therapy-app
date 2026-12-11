@@ -82,7 +82,8 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:taskAffinity="com.sungwoo.wdep.nudge" />
+            android:taskAffinity="com.sungwoo.wdep.nudge"
+            android:theme="@style/Overlay" />
 
         <!-- 갤럭시 워치 앱에서 오는 기록 -->
         <service

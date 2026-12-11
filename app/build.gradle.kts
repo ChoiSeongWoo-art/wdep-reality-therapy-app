@@ -20,8 +20,8 @@ android {
         applicationId = "com.sungwoo.wdep"
         minSdk = 33
         targetSdk = 36
-        versionCode = 13
-        versionName = "2.2"
+        versionCode = 14
+        versionName = "3.0"
     }
 
     buildTypes {
@@ -76,6 +76,10 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     // 갤럭시 워치 앱과 주고받기
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
+    // 정령 3D (VRoid 에서 만든 VRM 파일을 그리기)
+    implementation("com.google.android.filament:filament-android:1.81.2")
+    implementation("com.google.android.filament:gltfio-android:1.81.2")
+    implementation("com.google.android.filament:filament-utils-android:1.81.2")
     testImplementation("junit:junit:4.13.2")
     // 안드로이드의 org.json 은 단위 테스트에서 비어 있어서, 테스트에만 실제 라이브러리를 넣는다
     testImplementation("org.json:json:20240303")

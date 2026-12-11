@@ -29,7 +29,7 @@ import java.time.ZoneId
 import java.util.TimeZone
 
 /**
- * 실제 앱 화면(2.1 코드)을 예시 데이터로 그려서 PNG로 남기는 테스트.
+ * 실제 앱 화면을 예시 데이터로 그려서 PNG로 남기는 테스트.
  * 앱 동작은 바꾸지 않고, 화면만 그린다. 결과: app/build/screens 폴더의 PNG 파일
  * 예시 데이터는 지어낸 하루 기록이다.
  */
@@ -143,23 +143,10 @@ class ScreensTest {
             PlacePoint(at(17, 30), 35.18, 128.56, "월영동"),
         ))
 
-        // 오늘 점검: 지난 계획 하나와 쓰던 답
-        s.saveRecord(WdepRecord(
-            10, day.atTime(22, 10).toString(), "아침에 개운하게 일어나 1교시를 듣고 싶다", listOf("힘·성취"),
-            "", "", "", "", "", "", "0시 30분에 폰을 책상 충전기에 꽂고 눕기", "오늘 밤", "",
-        ))
-        s.draft = JSONObject()
-            .put("want", "발표를 미리 끝내서 마음 편하게 자고 싶다")
-            .put("needs", JSONArray(listOf("힘·성취", "자유")))
-            .put("doing", "침대에서 유튜브 쇼츠를 1시간째 보는 중")
-            .put("thinking", "어차피 지금 해도 늦었다")
-            .put("feeling", "불안, 답답함")
-            .put("body", "어깨가 굳고 눈이 뻑뻑함")
-            .put("evalChoice", "도움 안 돼요")
-            .put("evalReason", "보는 동안만 잊고 끝나면 더 불안하다")
-            .put("plan", "내일 9시에 도서관에서 발표 대본 첫 장만 쓰기")
-            .put("planWhen", "내일 오전 9시")
-            .put("samic", JSONArray(listOf("0", "1", "2", "3")))
+        // 정령: 사람과 이어진 글 하나, 알아차림, 그전까지 받은 힘 (예시)
+        s.saveNote(Note(3, at(12, 30), "친구랑 학식 먹으면서 발표 얘기했다. 생각보다 다들 바빠 보였다.", "학생식당"))
+        s.addWorkThrough(noticed = true, changed = true, date = day)
+        s.mergeSpiritLedger(mapOf(day.minusDays(20).toString() to 190))
 
         // 내 심리검사, 내 생애사
         s.saveDoc(BgDoc(100, BgDoc.TEST, "TCI", "2025-03-14",
@@ -178,12 +165,13 @@ class ScreensTest {
 
     @Test
     fun screens() {
-        rule.setContent { AppTheme { MainScreen(0) } }
+        rule.setContent { AppTheme { MainScreen(0, now = { at(19, 0) }) } }
 
-        // 1. 오늘 점검 (WDEP)
-        shot("01-오늘점검-위")
-        rule.onNodeWithText("SAMIC3", substring = true).performScrollTo()
-        shot("02-오늘점검-계획")
+        // 1. 정령 (첫 화면). 3D 파일이 없고 컴퓨터 시험이라 3D 대신 빛 덩어리로 보인다
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("자라기").fetchSemanticsNodes().isNotEmpty() }
+        shot("01-정령")
+        rule.onNodeWithText("정령 모습 파일").performScrollTo()
+        shot("02-정령-아래")
 
         // 2. 수면
         tab("수면"); shot("03-수면")
@@ -229,9 +217,9 @@ class ScreensTest {
     @Test
     fun habitScreen() {
         val now = LocalDateTime.now().withHour(23).withMinute(20)
-        val lines = HabitCalc.message("성우", now, "유튜브", 25, HeavyPattern(17, "유튜브", 5, 50, 14),
-            Note(9, now.minusMinutes(75), "나만 뒤처진 것 같다. 다들 벌써 끝냈다.", "월영동"), 70)
-        rule.setContent { AppTheme { HabitNudgeScreen(lines, {}, {}) } }
+        val lines = HabitCalc.message(now, "유튜브", 25, HeavyPattern(17, "유튜브", 5, 50, 14),
+            Note(9, now.minusMinutes(75), "나만 뒤처진 것 같다. 다들 벌써 끝냈다.", "월영동"), 70, 4000)
+        rule.setContent { AppTheme { HabitNudgeScreen(lines, {}, {}, animate = false) } }
         shot("14-오래쓰기-알림")
     }
 
@@ -254,7 +242,6 @@ class ScreensTest {
             AppTheme {
                 BedtimeScreen(
                     bedtime = LocalTime.of(0, 30), repeat = 10, earlier = 1, preview = false,
-                    want = "발표를 미리 끝내서 마음 편하게 자고 싶다",
                     lastNight = "어젯밤: 오전 1시 15분에 잠들어 6시간 10분 잤어요",
                     waitSeconds = 0, onSleep = { _, _ -> }, onLater = { _, _ -> },
                 )

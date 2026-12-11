@@ -51,7 +51,6 @@ class BedtimeActivity : ComponentActivity() {
                     bedtime = store.bedtime,
                     repeat = nextRepeat,
                     earlier = later,
-                    want = store.sleepWant(),
                     lastNight = lastNight,
                     waitSeconds = if (later >= 2) 15 else 0,
                     preview = preview,
@@ -83,7 +82,7 @@ class BedtimeActivity : ComponentActivity() {
 @Composable
 internal fun BedtimeScreen(
     bedtime: LocalTime, repeat: Int, earlier: Int, preview: Boolean,
-    want: String?, lastNight: String?, waitSeconds: Int,
+    lastNight: String?, waitSeconds: Int,
     onSleep: (String, String) -> Unit, onLater: (String, String) -> Unit,
 ) {
     var doing by remember { mutableStateOf("") }
@@ -103,22 +102,13 @@ internal fun BedtimeScreen(
             Text("지금 ${LocalTime.now().format(HM)}", color = NightText, fontSize = 36.sp, fontWeight = FontWeight.Bold)
             if (earlier > 0) Text("오늘 밤 '조금 더'를 이미 ${earlier}번 골랐어요.", color = Moon)
             if (lastNight != null) Text(lastNight, color = Moon, fontSize = 14.sp)
-            if (want != null) {
-                Card(colors = CardDefaults.cardColors(containerColor = NightText.copy(alpha = 0.12f))) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text("내가 원한다고 쓴 것 (W)", color = Moon, fontSize = 13.sp)
-                        Text(want, color = NightText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-
-            Text("D. 지금 무엇을 하고 있나요?", color = NightText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            Text("지금 무엇을 하고 있나요?", color = NightText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
             OutlinedTextField(
                 value = doing, onValueChange = { doing = it },
                 placeholder = { Text("예: 침대에서 쇼츠 보는 중") },
                 modifier = Modifier.fillMaxWidth(), colors = nightFieldColors()
             )
-            Text(if (want != null) "E. 그 행동이 위의 W를 얻는 데 도움이 되나요?" else "E. 그 행동이 일찍 자고 싶은 마음(W)에 도움이 되나요?", color = NightText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            Text("그게 ${bedtime.format(HM)}에 자려는 목표에 도움이 되나요?", color = NightText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EVAL_CHOICES.forEach { c ->
                     FilterChip(selected = eval == c, onClick = { eval = c }, label = { Text(c) })
