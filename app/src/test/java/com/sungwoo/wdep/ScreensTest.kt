@@ -320,7 +320,10 @@ class ScreensTest {
         press("말 걸기")
         type("나는 맨날 이 모양이야. 오늘도 아무것도 안 했어")
         shot("64-사실-확인")
-        rule.onAllNodes(hasClickAction() and hasText("어제", substring = true)).onFirst().performClick()
+        // 화면 밖(다른 탭)에 같은 글이 있을 수 있어서 눌리는 것을 찾는다
+        val nodes = rule.onAllNodes(hasClickAction() and hasText("공부", substring = true))
+        val n = nodes.fetchSemanticsNodes().size
+        for (i in 0 until n) if (runCatching { nodes[i].performClick() }.isSuccess) break
         rule.waitForIdle()
         shot("65-그거-봐")
     }
