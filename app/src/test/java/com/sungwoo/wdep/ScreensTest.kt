@@ -120,6 +120,13 @@ class ScreensTest {
         s.saveSlot(day, slot(12), SlotEntry("친구랑 학식", "편안함", 6, "학생식당"))
         s.saveSlot(day, slot(18), SlotEntry("", "뿌듯함", 7))
         s.saveSlot(day, slot(22), SlotEntry("", "불안", 6))
+        // 기분 숫자 (1~10)
+        listOf(8 to 6, 10 to 4, 12 to 7, 14 to 5, 18 to 8, 22 to 3).forEach { (h, v) ->
+            val e = s.moodDay(day)[slot(h)] ?: SlotEntry("", "", -1)
+            s.saveSlot(day, slot(h), e.copy(score = v))
+        }
+        (1L..3L).forEach { i -> listOf(9 to 7, 13 to 6, 20 to 4, 23 to 3).forEach { (h, v) ->
+            s.saveSlot(day.minusDays(i), slot(h), SlotEntry("", "", -1, "", v)) } }
 
         // 기록하기 글
         s.saveNote(Note(1, at(17, 10), "집단심리학 발표 조 단톡에서 내 파트만 아직이라고 해서 갑자기 심장이 뛰었다. 다들 나를 답답하게 볼 것 같았다.", "월영동"))
@@ -224,6 +231,20 @@ class ScreensTest {
         s.saveNote(Note(30, day.minusDays(2).atTime(23, 5), "잠깐만 보고 자야지 했는데 또 한 시간 지났다.", "집"))
     }
 
+    private fun seen(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    private fun type(t: String) {
+        val box = rule.onAllNodes(hasSetTextAction()).onFirst()
+        box.performTextClearance(); box.performTextInput(t); press("보내기")
+    }
+
+    /** 다 잡은 습관: 앞뒤 찾기, 바꾼 생각, 카드, 2분 버전 */
+    private fun fullFocus(kept: Set<LocalDate>, from: LocalDate = day.minusDays(3)) = Focus(1, day.minusDays(4), "자기 전에 쇼츠 보는 거",
+        slot = slot(23), app = "유튜브", hits = 9, outOf = 14, avgMin = 52, where = "집에 와서 ",
+        thought = "잠깐만 보고 자야지", rework = "잠깐이 아니라 보통 52분이다",
+        plan = "밤 12시가 되면 폰을 거실에 둔다", planFrom = from, kept = kept,
+        diagMap = mapOf("TIME" to "밤 11시", "PLACE" to "침대", "MOOD" to "심심해", "DOING" to "씻고 눕기", "GAIN" to "머리가 쉬어"),
+        cards = listOf("밤 12시가 되면 폰을 거실에 둔다", "만약 '심심해' 소리 나오면, 그때 물 한 잔 마시고 온다"), mini = "책 2분 읽기", miniAsked = true)
+
     @Test
     fun focusFlow() {
         val s = Store(ctx)
@@ -231,53 +252,113 @@ class ScreensTest {
         s.focus = null
         rule.setContent { AppTheme { MainScreen(0, now = { at(19, 0) }) } }
         rule.waitUntil(10_000) { has("말 걸기") }
-        fun type(t: String) {
-            val box = rule.onAllNodes(hasSetTextAction()).onFirst()
-            box.performTextClearance(); box.performTextInput(t); press("보내기")
-        }
-        // 1단계: 끊고 싶은 습관 하나
+        // 습관 하나 고르기
         until("직접 말할게", "말하기") ?: return
         shot("40-습관-하나")
         if (has("직접 말할게")) press("직접 말할게") else press("말하기")
         type("자기 전에 쇼츠 보는 거")
-        // 2단계: 언제·무엇 뒤에, 그때 드는 생각
-        shot("41-찾았어")
+        // 1. 앞뒤 찾기: 시간, 장소, 기분, 그 전에 하던 일, 얻는 것
+        shot("41-진단-시간")
+        if (has("맞아")) press("맞아") else { press("말하기"); type("밤 11시") }
+        shot("42-진단-장소")
+        press("침대")
+        shot("43-진단-기분")
+        press("심심해")
+        shot("44-진단-전에")
+        press("말하기"); type("씻고 눕기")
+        press("머리가 쉬어")
+        shot("45-정리")
         press("알았어")
-        shot("42-그때-생각")
+        shot("46-앞뒤-찾기-가르침")
+        press("알았어")
+        // 2. 그때 드는 생각
+        shot("47-그때-생각")
         if (has("맞아")) press("맞아") else { press("말하기"); type("잠깐만 보고 자야지") }
-        shot("43-생각-따지기")
         press("알았어")
-        shot("44-바꿀-생각")
         press("그걸로 할게")
-        // 3단계: 그 시간 전에 먼저 말 걸기
-        shot("45-먼저-말할게")
         press("알았어")
-        // 4단계: '~하면 ~한다'를 SAMI2C3까지
-        press("계획 쓰기")
-        type("폰 덜 보기")
-        shot("46-계획-덜")
-        press("내가 고칠게")
-        type("자기 전에 폰 안 보기")
-        shot("47-계획-크다")
-        press("그렇게 할게")
-        shot("48-계획-통과")
+        // 3. 만약-그러면 카드
+        shot("48-카드-제안")
+        press("내가 쓸게")
+        type("열심히 하기")
+        shot("49-계획-아니야")
+        type("밤 12시가 되면 폰을 거실에 둔다")
+        shot("4A-카드-저장")
+        press("알았어")
+        // 4. 2분 버전
+        shot("4B-2분-버전")
+        press("책 2분 읽기")
+        press("알았어")
         press("잡는 중 · 자기 전에 쇼츠 보는 거")
-        shot("49-네-단계")
+        shot("4C-네-단계")
+    }
+
+    /** 어제 못 지켰을 때: 0으로 안 돌아가고, 원인 하나만 묻는다 */
+    @Test
+    fun missFlow() {
+        Store(ctx).focus = fullFocus(setOf(day.minusDays(2), day.minusDays(3)))
+        rule.setContent { AppTheme { MainScreen(0, now = { at(19, 0) }) } }
+        rule.waitUntil(10_000) { has("말 걸기") }
+        until("못 지켰어") ?: return
+        shot("60-어제-지켰어")
+        press("못 지켰어")
+        shot("61-하루-빠져도")
+        press("알았어")
+        shot("62-원인-하나")
+        press("카드가 너무 컸어")
+        shot("63-줄이자")
+    }
+
+    /** '맨날'이라고 쓰면 반대 기록 하나를 골라야 넘어간다 */
+    @Test
+    fun factFlow() {
+        val s = Store(ctx)
+        s.focus = fullFocus(setOf(day.minusDays(1), day.minusDays(2)))
+        s.addStudySession(at(14, 0).minusDays(1), at(14, 50).minusDays(1))
+        rule.setContent { AppTheme { MainScreen(0, now = { at(19, 0) }) } }
+        rule.waitUntil(10_000) { has("말 걸기") }
+        press("말 걸기")
+        type("나는 맨날 이 모양이야. 오늘도 아무것도 안 했어")
+        shot("64-사실-확인")
+        rule.onAllNodes(hasClickAction() and hasText("어제", substring = true)).onFirst().performClick()
+        rule.waitForIdle()
+        shot("65-그거-봐")
+    }
+
+    /** 위기 낱말: 드니스 말투 없이 도움받을 곳 */
+    @Test
+    fun crisisFlow() {
+        Store(ctx).focus = fullFocus(setOf(day.minusDays(1)))
+        rule.setContent { AppTheme { MainScreen(0, now = { at(19, 0) }) } }
+        rule.waitUntil(10_000) { has("말 걸기") }
+        press("말 걸기")
+        type("그냥 다 그만 살고 싶다")
+        shot("66-위기-안내")
+    }
+
+    @Test
+    fun scoreSheet() {
+        Store(ctx).focus = fullFocus(setOf(day.minusDays(1)))
+        rule.setContent { AppTheme { ActivityTab(0) } }
+        rule.waitForIdle()
+        shot("67-기분-숫자")
+        runCatching {
+            rule.onAllNodes(hasText("·") and hasClickAction()).onFirst().performClick()
+            rule.waitForIdle()
+            dialogShot("68-숫자-고르기")
+        }
     }
 
     @Test
     fun focusWarnScreen() {
-        val f = Focus(1, day, "자기 전에 쇼츠 보는 거", slot = slot(23), app = "유튜브", hits = 9, outOf = 14, avgMin = 52, where = "집에 와서 ",
-            thought = "잠깐만 보고 자야지", rework = "잠깐이 아니라 보통 52분이다", plan = "오늘 11시에 폰 충전기에 꽂아 두기")
+        val f = fullFocus(setOf(day.minusDays(1)))
         rule.setContent { AppTheme { HabitNudgeScreen(FocusCalc.warn(f), {}, {}, animate = false) } }
-        shot("50-미리-말-걸기")
+        shot("50-30분-전-예보")
     }
 
     @Test
     fun screens() {
-        Store(ctx).focus = Focus(1, day.minusDays(4), "자기 전에 쇼츠 보는 거", slot = slot(23), app = "유튜브", hits = 9, outOf = 14,
-            avgMin = 52, where = "집에 와서 ", thought = "잠깐만 보고 자야지", rework = "잠깐이 아니라 보통 52분이다",
-            plan = "오늘 11시에 폰 충전기에 꽂아 두기", planFrom = day.minusDays(3), kept = setOf(day.minusDays(1), day.minusDays(2)))
+        Store(ctx).focus = fullFocus(setOf(day.minusDays(1), day.minusDays(2)))
         rule.setContent { AppTheme { MainScreen(0, now = { at(19, 0) }) } }
 
         // 1. 정령 무대 (첫 화면)
@@ -291,27 +372,12 @@ class ScreensTest {
             if (has("생각보다 괜찮았어")) press("생각보다 괜찮았어")
             shot("03-실험-결과")
         }
-        if (until("시작") != null) shot("04-지금-할-일")
-
-        // 3. 같이 고치기 (SAMI2C3까지)
-        runCatching {
-            when (until("숙제 쓰기", "맞는 것 같아", "새 약속 쓰기", "처음부터")) {
-                "숙제 쓰기" -> {
-                    press("숙제 쓰기")
-                    rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("증거 적기")
-                    press("보내기")
-                }
-                "맞는 것 같아", "새 약속 쓰기" -> {
-                    if (has("맞는 것 같아")) press("맞는 것 같아")
-                    press("새 약속 쓰기")
-                    rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("엄마가 인정해 주면 내 인생도 괜찮다")
-                    press("보내기")
-                }
-            }
-            if (has("그렇게 할게")) {
-                shot("05-같이-고치기")
-                repeat(6) { if (has("그렇게 할게")) press("그렇게 할게") }
-                shot("06-고친-뒤")
+        repeat(25) {
+            if (seen("원래 안 보여 주는 건데") || seen("분석은 내일 하루 쉰다")) { shot("14-숨은-분석"); return@repeat }
+            when {
+                has("이따가") -> press("이따가")
+                has("시작") -> press("시작")
+                has("알았어") -> press("알았어")
             }
         }
 
@@ -319,7 +385,6 @@ class ScreensTest {
         press("오늘 할 일")
         rule.waitUntil(10_000) { has("다시 짜 줘") }
         shot("07-오늘-할-일")
-        runCatching { press("과목·시간"); shot("08-과목-시간"); press("닫기") }
         back()
 
         // 5. 위로 밀면 기록
@@ -329,31 +394,20 @@ class ScreensTest {
         shot("09-기록")
         back()
 
-        // 6. 아래로 밀면 지난 얘기
-        rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeDown(startY = bottom * 0.3f, endY = bottom * 0.7f) }
-        rule.waitForIdle()
-        if (!has("‹ 정령")) press("⌄ 지난 얘기")
-        shot("10-지난-얘기")
-        back()
-
-        // 7. 왼쪽으로 밀면 나에 대해 (심리검사, 지난 이야기)
+        // 7. 왼쪽으로 밀면 나에 대해 (심리검사, 지난 이야기, 연 분석)
         rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeLeft(startX = right * 0.85f, endX = right * 0.15f) }
         rule.waitForIdle()
         if (!has("‹ 정령")) press("‹ 나에 대해")
         shot("11-나에-대해")
-        runCatching {
-            rule.onNodeWithText("심리검사").performClick()
-            dialogShot("12-심리검사")
-            rule.onNodeWithText("←").performClick()
-            rule.waitForIdle()
-        }
         back()
 
-        // 8. 설정 (정령 모습 파일은 여기로 옮김)
+        // 8. 설정: 드니스 알림, 안전
         rule.onNodeWithContentDescription("설정").performClick()
         rule.waitForIdle()
-        runCatching { rule.onNodeWithText("정령 모습 파일").performScrollTo() }
-        shot("13-설정")
+        runCatching { rule.onNodeWithText("드니스 알림").performScrollTo() }
+        shot("13-설정-알림")
+        runCatching { rule.onNodeWithText("안전").performScrollTo() }
+        shot("15-설정-안전")
     }
 
     @Test

@@ -263,6 +263,7 @@ private fun SettingsTab(tick: Int) {
         }) { Text("취침 점검 화면 미리 보기") }
         Text("기상 시각까지는 설정을 바꿀 수 없지만, 휴대폰 설정에서 접근성을 끄거나 앱을 지우는 건 막지 않아요.", fontSize = 12.sp, color = TextMid)
 
+        DenisAlertSection(tick)
         HabitSection(tick)
         MealSection(tick)
 
@@ -274,6 +275,7 @@ private fun SettingsTab(tick: Int) {
         ModelFilesCard(onChanged = { modelMsg = it }, msg = modelMsg)
 
         DriveSection(tick)
+        SafetySection()
 
         Text("기록 백업", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         Text(
@@ -394,4 +396,46 @@ private fun AppPicker(
         confirmButton = { TextButton(onClick = { onSave(sel); onDismiss() }) { Text("저장") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } }
     )
+}
+
+
+/** 드니스가 먼저 부르는 알림: 켜기·끄기(바로 멈춤), 하루 최대 횟수. 예보는 2시간에 한 번까지 */
+@Composable
+private fun DenisAlertSection(tick: Int) {
+    val ctx = LocalContext.current
+    val store = remember(tick) { Store(ctx) }
+    var on by remember(tick) { mutableStateOf(store.alertsOn) }
+    var max by remember(tick) { mutableIntStateOf(store.alertMax) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("드니스 알림", style = Type.head)
+                Text("위험 시간 30분 전 예보, 딱 걸림, 밥 알림 · 끄면 바로 멈춰요", style = Type.small)
+            }
+            Switch(checked = on, onCheckedChange = {
+                on = it; store.alertsOn = it
+                FocusAlarm.scheduleNext(ctx)
+                Meals.scheduleNext(ctx)
+            })
+        }
+        if (on) {
+            Text("하루 최대 ${max}번", style = Type.body)
+            Slider(value = max.toFloat(), onValueChange = { max = it.toInt(); store.alertMax = max },
+                valueRange = 1f..5f, steps = 3)
+            Text("2시간 안에는 다시 부르지 않아요. '오늘 기록 끝'을 누른 날은 그날 더 안 불러요.", style = Type.small)
+        }
+    }
+}
+
+/** 안전: 이 앱은 상담이나 치료를 대신하지 않는다, 힘들 때 연락할 곳 */
+@Composable
+private fun SafetySection() {
+    var open by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("안전", style = Type.head)
+        Text(Safety.DISCLAIMER, style = Type.body)
+        Text("힘들 때: 자살예방상담전화 109(24시간, 문자 가능), 카카오톡 마들랜(24시간), 정신건강 위기상담전화 ${Safety.MENTAL}", style = Type.small)
+        TextButton(onClick = { open = true }, contentPadding = PaddingValues(0.dp)) { Text("도움받을 곳 열기") }
+    }
+    if (open) SafetyScreen(false, onClose = { open = false })
 }

@@ -165,6 +165,8 @@ object HabitWatch {
         if (pkg in Usage.studyApps(ctx, s)) return        // 공부 앱은 세지 않음
         val nowMs = System.currentTimeMillis()
         val now = LocalDateTime.now()
+        // 드니스 문지기: 꺼져 있거나, 저녁 기록을 끝냈거나, 2시간 안에 불렀거나, 하루 횟수를 다 썼으면 안 부른다
+        if (!s.mayAlert(now)) return
         val label = Usage.labelOf(ctx, pkg)
         // 스터디 플래너에 적은 공부 시간이면, 다른 앱을 10분만 써도 정령이 나타난다
         val plans = s.planBlocks(now.toLocalDate()) + s.planBlocks(now.toLocalDate().minusDays(1))
@@ -180,6 +182,7 @@ object HabitWatch {
                 runCatching { !LocalDateTime.parse(o.getString("at")).isBefore(block.from) }.getOrDefault(false) }
             val lines = Voice.apply(PlannerCalc.nudge(now, block, label, used, PlannerCalc.studiedIn(block, all, now), done, again), s.voiceFixes())
             s.lastNudgeAt = nowMs
+            s.markAlert(now)
             s.addNudge(now, label, used, true)
             ctx.startActivity(
                 Intent(ctx, HabitNudgeActivity::class.java)
@@ -205,6 +208,7 @@ object HabitWatch {
         val steps = s.move(today)?.steps?.sum() ?: 0
         val nudgedToday = s.nudges(today).size
         val lines = Voice.apply(HabitCalc.message(now, label, min, match, note, study, steps, s.situation(today), nudgedToday), s.voiceFixes())
+        s.markAlert(now)
         s.addNudge(now, label, min, match != null)
         ctx.startActivity(
             Intent(ctx, HabitNudgeActivity::class.java)

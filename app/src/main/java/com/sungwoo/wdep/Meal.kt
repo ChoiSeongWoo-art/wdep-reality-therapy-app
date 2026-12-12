@@ -131,7 +131,7 @@ class MealReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val s = Store(ctx)
         val now = LocalDateTime.now()
-        MealCalc.due(s.notes(UsageCalc.sheetDate(now)), now)?.let { k ->
+        if (s.alertsOn) MealCalc.due(s.notes(UsageCalc.sheetDate(now)), now)?.let { k ->
             Meals.notify(ctx, k, again = now.toLocalTime().isAfter(k.ask.plusMinutes(MealCalc.AGAIN_MIN - 5)))
         }
         Meals.scheduleNext(ctx)

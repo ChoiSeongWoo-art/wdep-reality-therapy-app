@@ -217,10 +217,121 @@ class Store(ctx: Context) {
         p.edit().putString("voiceFixes", a.toString()).apply()
     }
 
+    // ---------- 드니스: 알림 문지기, 저녁 마무리, 처벌·강화, 주간 수업, 숨은 분석 ----------
+    /** 드니스가 먼저 부르는 알림 전체 켜기·끄기 (끄면 바로 멈춤) */
+    var alertsOn: Boolean
+        get() = p.getBoolean("alertsOn", true)
+        set(v) = p.edit().putBoolean("alertsOn", v).apply()
+
+    /** 하루에 부를 수 있는 최대 횟수 (1~5) */
+    var alertMax: Int
+        get() = p.getInt("alertMax", Denis.DEFAULT_MAX)
+        set(v) = p.edit().putInt("alertMax", v.coerceIn(1, 5)).apply()
+
+    fun alertSent(): List<LocalDateTime> =
+        runCatching { JSONArray(p.getString("alertSent", "[]")!!) }.getOrDefault(JSONArray()).strings()
+            .mapNotNull { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+
+    fun mayAlert(now: LocalDateTime = LocalDateTime.now()): Boolean {
+        val today = UsageCalc.sheetDate(now)
+        return Denis.mayAlert(alertsOn, alertMax, alertSent(), now, eveningDone, today)
+    }
+
+    fun markAlert(now: LocalDateTime = LocalDateTime.now()) {
+        val keep = now.minusDays(3)
+        val a = JSONArray()
+        (alertSent() + now.withNano(0)).filter { it.isAfter(keep) }.forEach { a.put(it.toString()) }
+        p.edit().putString("alertSent", a.toString()).apply()
+    }
+
+    /** 저녁 기록을 끝낸 기록지 날 (그날은 더 안 부름) */
+    var eveningDone: LocalDate?
+        get() = date("eveningDone")
+        set(v) = setDate("eveningDone", v)
+
+    /** 처벌 알림을 한 날 (하루 한 번만) */
+    var punishDate: LocalDate?
+        get() = date("punishDate")
+        set(v) = setDate("punishDate", v)
+
+    /** 자기 비난 말에 반대 기록을 고른 날 */
+    var factDate: LocalDate?
+        get() = date("factDate")
+        set(v) = setDate("factDate", v)
+
+    /** 2주 기분 낮음 안내를 보인 날 (일주일에 한 번만) */
+    var lowShown: LocalDate?
+        get() = date("lowShown")
+        set(v) = setDate("lowShown", v)
+
+    /** 3일 연속 지켜서 받은 덤을 쓴 날 */
+    var bonusUsed: LocalDate?
+        get() = date("bonusUsed")
+        set(v) = setDate("bonusUsed", v)
+
+    var lessons: List<Denis.Lesson>
+        get() = Denis.Lesson.listFrom(p.getString("lessons", "[]"))
+        set(v) = p.edit().putString("lessons", Denis.Lesson.listToJson(v)).apply()
+
+    var insights: List<Denis.Shown>
+        get() = Denis.Shown.listFrom(p.getString("insights", "[]"))
+        set(v) = p.edit().putString("insights", Denis.Shown.listToJson(v)).apply()
+
+    private fun date(k: String): LocalDate? = p.getString(k, null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    private fun setDate(k: String, v: LocalDate?) =
+        if (v == null) p.edit().remove(k).apply() else p.edit().putString(k, v.toString()).apply()
+
+    /** 최근 며칠의 기분 숫자 (기록지 날 → 칸 → 1~10) */
+    fun moodScores(today: LocalDate, days: Int = 42): Map<LocalDate, Map<Int, Int>> =
+        (0 until days).map { today.minusDays(it.toLong()) }.associateWith { d ->
+            moodDay(d).filterValues { it.score in 1..10 }.mapValues { it.value.score }
+        }.filterValues { it.isNotEmpty() }
+
+    /** 기분 숫자를 누르거나 글을 쓴 날 */
+    fun recordDays(today: LocalDate): Int {
+        val moods = moodScores(today, 60).keys
+        val notes = notes().map { UsageCalc.sheetDate(it.time) }.toSet()
+        return Denis.recordDays(moods, notes)
+    }
+
+    /** 숨은 분석에 쓰는 기록 */
+    fun denisData(today: LocalDate): Denis.Data {
+        val days = (0 until 42).map { today.minusDays(it.toLong()) }
+        val sleep = sleepCache
+        val sleepMin = days.associateWith { d ->
+            // 그날 아침(전날 저녁 6시 ~ 그날 오후 2시)에 끝난 잠
+            val from = d.minusDays(1).atTime(18, 0); val to = d.atTime(14, 0)
+            sleep.filter { it.end.isAfter(from) && !it.end.isAfter(to) }.sumOf { java.time.Duration.between(it.start, it.end).toMinutes().toInt() }
+        }.filterValues { it > 0 }
+        val phone = days.mapNotNull { d -> usage(d)?.let { d to it.totalMin } }.toMap()
+        val f = focus
+        return Denis.Data(moodScores(today), sleepMin, phone, f?.kept ?: emptySet(), f?.broke ?: emptySet())
+    }
+
+    /** '맨날'이라는 말과 다른 최근 기록: 공부, 지킨 날, 기분 높은 칸, 많이 걸은 날 */
+    fun goodRecords(now: LocalDateTime = LocalDateTime.now()): List<Denis.Good> {
+        val today = UsageCalc.sheetDate(now)
+        val out = mutableListOf<Denis.Good>()
+        for (i in 1..7) {
+            val d = today.minusDays(i.toLong())
+            val study = studyAll(now).filter { UsageCalc.sheetDate(it.start) == d }
+                .sumOf { java.time.Duration.between(it.start, it.end).toMinutes().toInt() } + (dailyStudy(d) ?: 0)
+            if (study >= 20) out += Denis.Good(d, "공부 ${HabitCalc.minText(study)}")
+            if (focus?.kept?.contains(d) == true) out += Denis.Good(d, "계획 지킴")
+            val steps = move(d)?.steps?.sum() ?: 0
+            if (steps >= 6000) out += Denis.Good(d, "${steps / 1000}천 걸음")
+            moodDay(d).entries.filter { it.value.score >= 7 }.maxByOrNull { it.value.score }?.let { e ->
+                val act = e.value.act.take(10)
+                out += Denis.Good(d, if (act.isNotBlank()) "$act 기분 ${e.value.score}점" else "기분 ${e.value.score}점")
+            }
+        }
+        return out.distinctBy { it.date to it.text }
+    }
+
     // ---------- 키우는 정령 ----------
     var spiritName: String
-        get() = p.getString("spiritName", "물방울") ?: "물방울"
-        set(v) = p.edit().putString("spiritName", v.trim().ifEmpty { "물방울" }).apply()
+        get() = (p.getString("spiritName", Denis.NAME) ?: Denis.NAME).let { if (it == "물방울") Denis.NAME else it }
+        set(v) = p.edit().putString("spiritName", v.trim().ifEmpty { Denis.NAME }).apply()
 
     /** 마지막으로 정령 화면을 봤을 때의 힘 (늘었으면 정령이 반긴다) */
     var spiritSeen: Int
@@ -473,7 +584,7 @@ class Store(ctx: Context) {
         val o = moodAll().optJSONObject(date.toString()) ?: return emptyMap()
         return o.keys().asSequence().mapNotNull { k ->
             val e = o.optJSONObject(k) ?: return@mapNotNull null
-            k.toIntOrNull()?.let { it to SlotEntry(e.optString("act"), e.optString("mood"), e.optInt("level", -1), e.optString("place")) }
+            k.toIntOrNull()?.let { it to SlotEntry(e.optString("act"), e.optString("mood"), e.optInt("level", -1), e.optString("place"), e.optInt("score", -1)) }
         }.toMap()
     }
 
@@ -484,7 +595,7 @@ class Store(ctx: Context) {
         if (e.isEmpty()) day.remove(slot.toString())
         else day.put(
             slot.toString(),
-            JSONObject().put("act", e.act.trim()).put("mood", e.mood.trim()).put("level", e.level).put("place", e.place.trim())
+            JSONObject().put("act", e.act.trim()).put("mood", e.mood.trim()).put("level", e.level).put("place", e.place.trim()).put("score", e.score)
         )
         if (day.length() == 0) all.remove(date.toString()) else all.put(date.toString(), day)
         p.edit().putString("moodLog", all.toString()).apply()
@@ -736,8 +847,9 @@ data class SlotEntry(
     val mood: String,
     val level: Int,
     val place: String = "",   // 직접 고친 장소 ("" = 자동)
+    val score: Int = -1,      // 그 시간 기분 점수 1~10 (높을수록 좋음). -1 = 안 누름
 ) {
-    fun isEmpty() = act.isBlank() && mood.isBlank() && place.isBlank()
+    fun isEmpty() = act.isBlank() && mood.isBlank() && place.isBlank() && score !in 1..10
 }
 
 /**

@@ -123,7 +123,7 @@ private fun UsageBanner(onOpen: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("활동 칸을 폰 사용 기록으로 자동으로 채우려면 '사용 정보 접근'을 켜 주세요.", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text("목록에서 '현실치료 WDEP'를 찾아 켜면 돼요. 어떤 앱을 언제 얼마나 썼는지만 읽고, 앱 안의 내용은 읽지 않아요. 설정에서 드라이브 보내기를 켜지 않으면 기록은 휴대폰 밖으로 나가지 않아요.", fontSize = 12.sp, color = TextMid)
+            Text("목록에서 '한말먼저'를 찾아 켜면 돼요. 어떤 앱을 언제 얼마나 썼는지만 읽고, 앱 안의 내용은 읽지 않아요. 설정에서 드라이브 보내기를 켜지 않으면 기록은 휴대폰 밖으로 나가지 않아요.", fontSize = 12.sp, color = TextMid)
             TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) { Text("사용 정보 접근 켜러 가기") }
         }
     }
@@ -145,6 +145,9 @@ private fun DaySheet(
     val notes = remember(date, edits) { store.notes(date) }
     val studies = remember(date, edits, ver) { store.studyAll() }
     var editing by remember { mutableStateOf<Int?>(null) }
+    var scoring by remember { mutableStateOf<Int?>(null) }
+    var crisis by remember { mutableStateOf(false) }
+    var closedNow by remember { mutableStateOf(false) }
     // 기록하기 화면: 고칠 메모와 새 메모인지
     var noteOpen by remember { mutableStateOf<Pair<Note, Boolean>?>(null) }
     fun newNote() {
@@ -174,11 +177,12 @@ private fun DaySheet(
                 onClick = { newNote() },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(48.dp),
             ) { Text("+ 기록하기", fontSize = 16.sp) }
+            if (date == today) Text(Denis.sheetLine().text, style = Type.body, color = Accent, modifier = Modifier.padding(vertical = 4.dp))
             StudyCard(date, today, store, edits) { edits++ }
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 HeaderCell("시간", Modifier.width(70.dp))
                 HeaderCell("활동", Modifier.weight(1.4f))
-                HeaderCell("기분(선택)", Modifier.weight(1f))
+                HeaderCell("기분 1~10", Modifier.weight(1f))
             }
         }
         items(24) { slot ->
@@ -198,10 +202,23 @@ private fun DaySheet(
                 isAuto = auto != null,
                 isStudy = UsageCalc.hasStudy(auto),
                 mood = e?.let { moodText(it) } ?: "",
+                score = e?.score ?: -1,
                 bedtime = store.inWindow(LocalTime.of(hour, 30)),
                 future = slot > nowSlot,
                 onClick = { editing = slot },
+                onScore = { scoring = slot },
             )
+        }
+        if (date == today) item {
+            val done = closedNow || store.eveningDone == today
+            if (done) Text(Denis.eveningDone().text, style = Type.body, color = Accent, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            else Button(
+                onClick = { store.eveningDone = today; closedNow = true },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(50.dp),
+            ) { Text("오늘 기록 끝", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            if (!done) Text("누르면 오늘은 드니스가 더 부르지 않아요.", fontSize = 12.sp, color = TextMid, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
         }
         item {
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -251,11 +268,19 @@ private fun DaySheet(
         )
     }
 
+    scoring?.let { slot ->
+        val e = entries[slot] ?: SlotEntry("", "", -1)
+        ScoreDialog("${nightLabel(date)} ${UsageCalc.slotLabel(slot)}시", e.score,
+            onPick = { v -> store.saveSlot(date, slot, e.copy(score = v)); edits++; scoring = null },
+            onDismiss = { scoring = null })
+    }
+    if (crisis) SafetyScreen(false, onClose = { crisis = false })
+
     noteOpen?.let { (n, isNew) ->
         NoteScreen(
             start = n, isNew = isNew,
             onDismiss = { noteOpen = null },
-            onSave = { store.saveNote(it); edits++; noteOpen = null },
+            onSave = { store.saveNote(it); edits++; noteOpen = null; if (Safety.crisis(it.text)) crisis = true },
             onDelete = { store.deleteNote(n.id); edits++; noteOpen = null },
         )
     }
@@ -263,6 +288,35 @@ private fun DaySheet(
 
 private fun moodText(e: SlotEntry): String =
     if (e.mood.isBlank()) "" else if (e.level in 0..10) "${e.mood}(${e.level})" else e.mood
+
+/** 그 시간 기분 숫자 하나 고르기 (1 아주 나쁨 ~ 10 아주 좋음) */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScoreDialog(title: String, now: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("그때 기분 숫자 하나. 1 아주 나쁨 ~ 10 아주 좋음", fontSize = 13.sp, color = TextMid)
+                (1..10).chunked(5).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { v ->
+                            Box(
+                                Modifier.weight(1f).height(48.dp)
+                                    .background(if (v == now) Accent else PanelHi, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                    .clickable { onPick(v) },
+                                contentAlignment = Alignment.Center,
+                            ) { Text("$v", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (v == now) OnAccent else Ink) }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
+        dismissButton = { if (now in 1..10) TextButton(onClick = { onPick(-1) }) { Text("지우기", color = Warn) } },
+    )
+}
 
 @Composable
 private fun HeaderCell(text: String, modifier: Modifier) {
@@ -276,6 +330,7 @@ private fun HeaderCell(text: String, modifier: Modifier) {
 private fun SlotRow(
     label: String, act: String, isAuto: Boolean, isStudy: Boolean, mood: String,
     bedtime: Boolean, future: Boolean, onClick: () -> Unit,
+    score: Int = -1, onScore: () -> Unit = {},
     notes: List<String> = emptyList(), heart: String? = null, stress: String? = null,
     steps: Int = 0, place: String? = null,
 ) {
@@ -310,10 +365,14 @@ private fun SlotRow(
             }
         }
         Box(
-            Modifier.weight(1f).fillMaxHeight().padding(start = 1.dp).background(MyFill).padding(6.dp),
+            Modifier.weight(1f).fillMaxHeight().padding(start = 1.dp).background(MyFill).clickable(enabled = !future, onClick = onScore).padding(6.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            Text(mood, fontSize = 13.sp, color = Ink)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (score in 1..10) "$score" else if (future) "" else "·", fontSize = if (score in 1..10) 18.sp else 13.sp,
+                    fontWeight = FontWeight.Bold, color = if (score in 1..10) Accent else TextLo, modifier = Modifier.width(28.dp))
+                if (mood.isNotBlank()) Text(mood, fontSize = 12.sp, color = Ink, maxLines = 2)
+            }
         }
     }
 }
@@ -388,13 +447,13 @@ private fun SlotDialog(
             TextButton(onClick = {
                 // 자동으로 채운 글을 그대로 두면 '자동' 칸으로 남긴다 (나중에 기록이 늘어도 따라 바뀜)
                 val keepAuto = auto != null && act.trim() == auto
-                onSave(SlotEntry(if (keepAuto) "" else act, mood, if (mood.isBlank()) -1 else level.toInt(), place))
+                onSave(SlotEntry(if (keepAuto) "" else act, mood, if (mood.isBlank()) -1 else level.toInt(), place, start.score))
             }) { Text("저장") }
         },
         dismissButton = {
             Row {
                 if (!start.isEmpty()) {
-                    TextButton(onClick = { onSave(SlotEntry("", "", -1)) }) { Text("칸 비우기", color = Warn) }
+                    TextButton(onClick = { onSave(SlotEntry("", "", -1, "", start.score)) }) { Text("칸 비우기", color = Warn) }
                 }
                 TextButton(onClick = onDismiss) { Text("취소") }
             }

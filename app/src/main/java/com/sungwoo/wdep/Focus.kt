@@ -28,17 +28,30 @@ import java.time.ZoneId
  */
 data class Focus(
     val id: Long, val start: LocalDate, val habit: String,
-    // 2단계에서 찾은 것
+    // 기록에서 찾은 것
     val slot: Int = -1, val app: String = "", val hits: Int = 0, val outOf: Int = 0, val avgMin: Int = 0, val where: String = "",
-    // 2단계: 그 순간의 생각과 바꾼 생각
+    // 못 지킨 날 '그 생각이 또 나왔어'면 그 순간의 생각과 바꾼 생각을 다룬다
     val thought: String = "", val rework: String = "",
-    // 4단계
+    // 계획 카드 (첫 장 = plan, 예전 기록과 맞추려고 남겨 둠)
     val plan: String = "", val planFrom: LocalDate? = null,
     val kept: Set<LocalDate> = emptySet(), val broke: Set<LocalDate> = emptySet(), val closed: Boolean = false,
+    // 드니스 습관 진단 다섯 개: 언제, 어디서, 기분, 그 전에 하던 일, 하고 나서 얻는 것
+    val diagMap: Map<String, String> = emptyMap(),
+    val cards: List<String> = emptyList(),
+    val mini: String = "", val miniAsked: Boolean = false,
+    val rethink: Boolean = false,
 ) {
     val found: Boolean get() = slot >= 0
-    /** 지금 하는 단계. 2: 찾기와 생각, 4: 계획, 5: 매일 지키기. 3단계(미리 말 걸기)는 찾고 나면 저절로 돈다 */
-    val step: Int get() = when { thought.isBlank() || rework.isBlank() -> 2; plan.isBlank() -> 4; else -> 5 }
+    fun diag(q: Denis.Q): String = diagMap[q.name].orEmpty()
+    fun withDiag(q: Denis.Q, v: String) = copy(diagMap = diagMap + (q.name to v.trim()))
+    val diagDone: Boolean get() = Denis.Q.values().all { diag(it).isNotBlank() }
+    /** 지금 하는 단계. 2: 진단, 3: 생각 다시 보기, 4: 계획 카드, 5: 매일 지키기 */
+    val step: Int get() = when {
+        !diagDone -> 2
+        rethink && (thought.isBlank() || rework.isBlank()) -> 3
+        cards.isEmpty() -> 4
+        else -> 5
+    }
     fun answered(d: LocalDate) = d in kept || d in broke
     fun with(t: Trigger) = copy(slot = t.slot, app = t.app, hits = t.hits, outOf = t.outOf, avgMin = t.avgMin, where = t.where)
 
@@ -46,16 +59,24 @@ data class Focus(
         .put("slot", slot).put("app", app).put("hits", hits).put("outOf", outOf).put("avgMin", avgMin).put("where", where)
         .put("thought", thought).put("rework", rework).put("plan", plan).put("planFrom", planFrom?.toString() ?: "")
         .put("kept", JSONArray(kept.map { it.toString() })).put("broke", JSONArray(broke.map { it.toString() })).put("closed", closed)
+        .put("diag", JSONObject().also { o -> diagMap.forEach { (k, v) -> o.put(k, v) } })
+        .put("cards", JSONArray(cards)).put("mini", mini).put("miniAsked", miniAsked).put("rethink", rethink)
 
     companion object {
         private fun dates(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { LocalDate.parse(a!!.getString(it)) }.toSet()
         fun from(s: String?): Focus? = runCatching {
             val o = JSONObject(s ?: return null)
+            val plan = o.optString("plan")
+            val cards = o.optJSONArray("cards")?.let { a -> (0 until a.length()).map { a.getString(it) } }
+                ?: if (plan.isNotBlank()) listOf(plan) else emptyList()
+            val d = o.optJSONObject("diag")
             Focus(o.getLong("id"), LocalDate.parse(o.getString("start")), o.optString("habit"),
                 o.optInt("slot", -1), o.optString("app"), o.optInt("hits"), o.optInt("outOf"), o.optInt("avgMin"), o.optString("where"),
-                o.optString("thought"), o.optString("rework"), o.optString("plan"),
+                o.optString("thought"), o.optString("rework"), plan,
                 o.optString("planFrom").takeIf { it.isNotBlank() }?.let(LocalDate::parse),
-                dates(o.optJSONArray("kept")), dates(o.optJSONArray("broke")), o.optBoolean("closed"))
+                dates(o.optJSONArray("kept")), dates(o.optJSONArray("broke")), o.optBoolean("closed"),
+                d?.keys()?.asSequence()?.associateWith { d.getString(it) } ?: emptyMap(),
+                cards, o.optString("mini"), o.optBoolean("miniAsked"), o.optBoolean("rethink"))
         }.getOrNull()
     }
 }
@@ -244,7 +265,7 @@ object FocusCalc {
     fun planWrite() = Say("focus.plan.write", "한 줄로 써 봐. 언제, 뭘 할지.")
 
     /** 매일 묻는 말에서는 '오늘'을 뗀다 */
-    fun planText(f: Focus) = f.plan.replace(Regex("^(오늘|내일) ?(밤 )?"), "")
+    fun planText(f: Focus) = (f.cards.firstOrNull() ?: f.plan).replace(Regex("^(오늘|내일) ?(밤 )?"), "")
 
     fun planSet(f: Focus): Say = Say("focus.plan.set",
         if (f.found) "${hourWord(f.slot)} 10분 전에 내가 먼저 말할게. 내일 아침에 지켰는지 물어볼 거야."
@@ -268,8 +289,11 @@ object FocusCalc {
     fun todayLine(f: Focus): Say = Say("focus.today",
         "오늘도 '${planText(f)}'. ${if (f.found) "${hourWord(f.slot)} 전에 먼저 말할게." else "내일 물어볼게."}", mapOf("plan" to planText(f)))
 
-    /** 3단계: 그 시간 10분 전에 먼저 거는 말 */
-    fun warn(f: Focus): List<Say> {
+    /** 3단계: 그 시간 30분 전에 먼저 거는 말 (드니스 예보) */
+    fun warn(f: Focus): List<Say> = Denis.warn(f)
+
+    /** 예전 6.0의 10분 전 말 */
+    fun warnOld(f: Focus): List<Say> {
         val first = when {
             f.where.startsWith("집에 와서") -> Say("focus.warn.home", "이제 집 도착이지?")
             f.where.startsWith("자기 전에") -> Say("focus.warn.bed", "이제 곧 잘 시간이야.")
@@ -284,10 +308,10 @@ object FocusCalc {
         return listOfNotNull(first, plan, think)
     }
 
-    /** 다음에 먼저 말 걸 시각: 그 칸 10분 전 */
+    /** 다음에 먼저 말 걸 시각: 그 칸 30분 전 */
     fun nextWarn(f: Focus, now: LocalDateTime): LocalDateTime? {
         if (!f.found || f.closed) return null
-        var t = now.toLocalDate().atTime(hourOf(f.slot), 0).minusMinutes(10)
+        var t = now.toLocalDate().atTime(hourOf(f.slot), 0).minusMinutes(Denis.WARN_BEFORE_MIN)
         while (!t.isAfter(now)) t = t.plusDays(1)
         return t
     }
@@ -319,8 +343,11 @@ fun Store.focusGuess(now: LocalDateTime = LocalDateTime.now()): Trigger? {
 fun Store.focusNow(now: LocalDateTime = LocalDateTime.now()): Focus? {
     val f = focus ?: return null
     if (f.found || f.closed) return f
-    val t = findTrigger(f.habit, now) ?: return f
-    return f.with(t).also { focus = it }
+    val t = findTrigger(f.habit, now)
+    if (t != null) return f.with(t).also { focus = it }
+    // 기록에서 못 찾았어도 진단에서 말한 시각이 있으면 그 시간으로 예보한다
+    val h = Denis.hourIn(f.diag(Denis.Q.TIME)) ?: return f
+    return f.copy(slot = UsageCalc.slotOf(now.toLocalDate().atTime(h, 0))).also { focus = it }
 }
 
 object FocusAlarm {
@@ -331,7 +358,9 @@ object FocusAlarm {
         val am = ctx.getSystemService(AlarmManager::class.java)
         val pi = alarm(ctx)
         am.cancel(pi)
-        val f = Store(ctx).focus ?: return
+        val st = Store(ctx)
+        if (!st.alertsOn) return
+        val f = st.focus ?: return
         val at = FocusCalc.nextWarn(f, LocalDateTime.now()) ?: return
         val millis = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pi) }
@@ -346,7 +375,7 @@ object FocusAlarm {
         val lines = Voice.apply(FocusCalc.warn(f), s.voiceFixes())
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "습관 미리 알림", NotificationManager.IMPORTANCE_HIGH))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "위험 시간 예보", NotificationManager.IMPORTANCE_HIGH))
         val open = Intent(ctx, HabitNudgeActivity::class.java).putExtra("says", Say.listToJson(lines))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pi = PendingIntent.getActivity(ctx, 22, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -367,7 +396,10 @@ object FocusAlarm {
 
 class FocusReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        Store(ctx).focus?.takeIf { it.found && !it.closed }?.let { FocusAlarm.show(ctx, it) }
+        val s = Store(ctx)
+        val now = LocalDateTime.now()
+        // 꺼 두었거나, 저녁 기록을 끝냈거나, 2시간 안에 불렀거나, 오늘 정한 횟수를 다 썼으면 부르지 않는다
+        if (s.mayAlert(now)) s.focus?.takeIf { it.found && !it.closed }?.let { FocusAlarm.show(ctx, it); s.markAlert(now) }
         FocusAlarm.scheduleNext(ctx)
     }
 }

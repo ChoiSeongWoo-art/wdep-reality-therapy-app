@@ -75,31 +75,50 @@ class FocusTest {
 
     @Test
     fun stepsMoveInOrder() {
-        val f0 = Focus(1, today, "자기 전에 쇼츠")
+        val f0 = Focus(1, today, "자기 전에 쇼츠", rethink = true)
         assertEquals(BeatKind.FOCUS_START, StageCalc.focusBeats(null, null, null, today).single().kind)
-        assertEquals(listOf(BeatKind.LINE, BeatKind.FOCUS_THOUGHT), StageCalc.focusBeats(f0, null, null, today).map { it.kind })
-        val f1 = f0.copy(thought = "잠깐만 보고 자야지")
+        // 1. 앞뒤 찾기: 다섯 개를 하나씩 묻는다
+        val d0 = StageCalc.focusBeats(f0, null, null, today).single()
+        assertEquals(BeatKind.DIAG, d0.kind)
+        assertEquals(Denis.Q.TIME, d0.q)
+        var f = f0
+        Denis.Q.values().forEach { q ->
+            assertEquals(q, Denis.nextQ(f))
+            f = f.withDiag(q, when (q) { Denis.Q.TIME -> "밤 11시"; Denis.Q.PLACE -> "침대"; Denis.Q.MOOD -> "심심해"; Denis.Q.DOING -> "과제 끝내기"; Denis.Q.GAIN -> "머리가 쉬어" })
+        }
+        assertTrue(f.diagDone)
+        // 2. 그때 드는 생각 다시 보기
+        assertEquals(listOf(BeatKind.FOCUS_THOUGHT), StageCalc.focusBeats(f, null, null, today).map { it.kind })
+        val f1 = f.copy(thought = "잠깐만 보고 자야지")
         assertEquals(listOf(BeatKind.LINE, BeatKind.FOCUS_REWORK), StageCalc.focusBeats(f1, null, null, today).map { it.kind })
-        val f2 = f1.copy(rework = "잠깐이 아니라 보통 50분이다")
-        assertEquals(BeatKind.FOCUS_PLAN, StageCalc.focusBeats(f2, null, null, today).single().kind)
-        val f3 = f2.copy(plan = "오늘 12시에 폰 충전기에 꽂아 두기", planFrom = today.minusDays(1))
+        val f2 = f1.copy(rework = "잠깐이 아니라 보통 50분이다", rethink = false)
+        // 3. 만약-그러면 카드
+        val card = StageCalc.focusBeats(f2, null, null, today).single()
+        assertEquals(BeatKind.CARD, card.kind)
+        assertEquals("만약 과제 끝내고 나면, 그때 폰을 충전기에 꽂고 거실에 둔다", card.say.vars["fix"])
+        val f3 = f2.copy(cards = listOf("12시에 폰 충전기에 꽂아 두기"), plan = "12시에 폰 충전기에 꽂아 두기", planFrom = today.minusDays(1))
         val check = StageCalc.focusBeats(f3, null, null, today).single()
         assertEquals(BeatKind.FOCUS_CHECK, check.kind)
         assertEquals("어제 '12시에 폰 충전기에 꽂아 두기' 지켰어?", check.say.text)
-        // 사흘 내리 못 지키면 생각으로 돌아간다
-        val f4 = f3.copy(planFrom = today.minusDays(5), broke = (1L..3L).map { today.minusDays(it) }.toSet())
-        assertEquals(BeatKind.FOCUS_THINK, StageCalc.focusBeats(f4, null, null, today).single().kind)
-        assertEquals("focus.broke.firm", FocusCalc.checked(f4, today.minusDays(1)).key)
+        // 4. 2분 버전
+        val f4 = f3.copy(kept = setOf(today.minusDays(1)))
+        val mini = StageCalc.focusBeats(f4, null, null, today).single()
+        assertEquals(BeatKind.MINI, mini.kind)
+        assertEquals(Denis.MINIS + listOf("내가 쓸게", "나중에"), mini.acts)
+        val f5 = f4.copy(mini = "책 2분 읽기", miniAsked = true)
+        assertEquals("denis.today", StageCalc.focusBeats(f5, null, null, today).single().say.key)
+        // 못 지킨 날 '그 생각이 또 나왔어'면 생각으로 돌아간다
+        assertEquals(3, f5.copy(rethink = true, thought = "", rework = "").step)
     }
 
     @Test
-    fun warnsTenMinutesBefore() {
+    fun warnsThirtyMinutesBefore() {
         val f = Focus(1, today, "자기 전에 쇼츠", slot = slot(23), app = "YouTube", hits = 9, outOf = 14, avgMin = 50, where = "집에 와서 ",
-            thought = "잠깐만 보고 자야지", rework = "잠깐이 아니라 보통 50분이다", plan = "오늘 11시에 폰 충전기에 꽂아 두기")
-        assertEquals(listOf("이제 집 도착이지?", "'11시에 폰 충전기에 꽂아 두기' 하기로 했잖아. 그거부터.", "'잠깐만' 소리 나오면, 잠깐이 아니라 보통 50분이다."),
+            thought = "잠깐만 보고 자야지", rework = "잠깐이 아니라 보통 50분이다", cards = listOf("11시에 폰 충전기에 꽂아 두기"))
+        assertEquals(listOf("30분 뒤가 네가 제일 자주 무너지는 시간이야.", "폰 충전기 거실에 둬.", "그 소리 나오면, 잠깐이 아니라 보통 50분이다."),
             FocusCalc.warn(f).map { it.text })
-        assertEquals(today.atTime(22, 50), FocusCalc.nextWarn(f, today.atTime(20, 0)))
-        assertEquals(today.plusDays(1).atTime(22, 50), FocusCalc.nextWarn(f, today.atTime(23, 0)))
+        assertEquals(today.atTime(22, 30), FocusCalc.nextWarn(f, today.atTime(20, 0)))
+        assertEquals(today.plusDays(1).atTime(22, 30), FocusCalc.nextWarn(f, today.atTime(23, 0)))
         assertNull(FocusCalc.nextWarn(f.copy(slot = -1), LocalDateTime.now()))
     }
 
@@ -107,5 +126,10 @@ class FocusTest {
     fun savesAndLoads() {
         val f = Focus(7, today, "쇼츠", slot = 17, app = "YouTube", thought = "잠깐만", plan = "x", planFrom = today, kept = setOf(today))
         assertEquals(f, Focus.from(f.toJson().toString()))
+        val g = f.withDiag(Denis.Q.PLACE, "침대").copy(cards = listOf("a", "b"), mini = "책 2분 읽기", miniAsked = true, rethink = true)
+        assertEquals(g, Focus.from(g.toJson().toString()))
+        // 6.0 기록: 카드 없이 계획만 있으면 첫 카드로 옮긴다
+        val old = org.json.JSONObject(f.toJson().toString()).apply { remove("cards") }
+        assertEquals(listOf("x"), Focus.from(old.toString())!!.cards)
     }
 }

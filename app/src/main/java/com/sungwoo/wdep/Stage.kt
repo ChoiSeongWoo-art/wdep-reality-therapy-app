@@ -45,8 +45,11 @@ enum class Screen(val title: String) {
     STAGE(""), RECORD("기록"), HISTORY("지난 얘기"), PLAN("오늘 할 일"), ABOUT("나에 대해"), SLEEP("잠"), SETTINGS("설정")
 }
 
+/** 오늘 무대 순서와, 그 안에서 열 분석·수업 */
+private class TodayStage(val beats: List<Beat>, val reveal: Denis.Reveal.Open?, val bonus: Boolean, val lesson: LessonInfo?)
+
 /** 글을 적는 중인 일 */
-private enum class Mode { NONE, TALK, HOMEWORK, SCRIPT_OWN, DECIDE, FOCUS_HABIT, FOCUS_THOUGHT, FOCUS_REWORK, FOCUS_PLAN }
+private enum class Mode { NONE, TALK, HOMEWORK, SCRIPT_OWN, DECIDE, FOCUS_HABIT, FOCUS_THOUGHT, FOCUS_REWORK, FOCUS_PLAN, DIAG, CARD, MINI }
 
 /**
  * 정령 무대: 정령이 화면 가운데 서 있고, 아래 말풍선에 한 번에 한마디씩 한다.
@@ -72,6 +75,13 @@ fun StageScreen(
     var showGains by remember { mutableStateOf(false) }
     var showFocus by remember { mutableStateOf(false) }
     var focusVer by remember { mutableIntStateOf(0) }
+    // 안전 화면: 위기 낱말을 쓰면 드니스 말투를 끄고 도움받을 곳만 보여 준다. low = 2주째 기분 낮음 안내
+    var safety by remember { mutableStateOf<Boolean?>(null) }
+    var diagQ by remember { mutableStateOf(Denis.Q.TIME) }
+    var replaceCard by remember { mutableStateOf(false) }
+    var mustPick by remember { mutableStateOf(false) }   // '맨날' 뒤에 반대 기록 하나 고르기 전에는 못 넘어감
+    var picks by remember { mutableStateOf<List<Denis.Good>>(emptyList()) }
+    var blame by remember { mutableStateOf("") }
 
     // 순서 밖에서 지금 대답으로 끼워 넣는 말
     var reply by remember { mutableStateOf<Beat?>(null) }
@@ -100,8 +110,14 @@ fun StageScreen(
     /** 그 습관 시간 앞뒤에 적은 글에서 따온 생각 */
     fun quoteFor(f: Focus?, t: LocalDateTime = now()) = f?.let { x -> FocusCalc.nearThought(store.notes().filter { it.time.isAfter(t.minusDays(14)) }, x) }
 
+    /** 오늘 열 숨은 분석. bonus = 3일 연속 지킨 덤 */
+    fun revealFor(t: LocalDateTime, bonus: Boolean): Denis.Reveal? {
+        val d = s.today.date
+        return Denis.reveal(store.recordDays(d), store.insights, bonus, d, s.lateLastNight, store.punishDate == d, bedWord, store.denisData(d))
+            .also { if (it is Denis.Reveal.Delay) store.punishDate = d }
+    }
     // 한마디씩 나올 순서. 처음부터를 누를 때만 새로 짠다
-    val beats = remember(queueVer, s.today.date) {
+    val plan = remember(queueVer, s.today.date) {
         val t0 = now()
         val todayThoughts = Cbt.thoughts(s.today.written)
         val feel = s.today.written.lastOrNull()?.let { Cbt.feeling(it.text) }?.let { (f, strong) -> Cbt.feelingLine(f, strong, s.lateLastNight) }
@@ -115,7 +131,19 @@ fun StageScreen(
         val blocks = store.planBlocks(t0.toLocalDate())
         val recent = todayThoughts.maxByOrNull { it.time } ?: Cbt.thoughts(s.yesterday.written).maxByOrNull { it.time }
         val focusNow = store.focusNow(t0)
-        StageCalc.beats(StageInput(
+        val d0 = s.today.date
+        val avgs = store.moodScores(d0, 15).mapValues { it.value.values.average() }
+        val low = Safety.lowTwoWeeks(avgs, d0) && store.lowShown?.isAfter(d0.minusDays(7)) != true
+        val bonus = focusNow != null && Denis.run(focusNow.kept, d0) >= 3 && store.bonusUsed?.isAfter(d0.minusDays(3)) != true
+        val rv = revealFor(t0, bonus)
+        val lesson = if (Denis.lessonDue(t0, store.lessons)) {
+            val days = (0..6).map { Denis.weekOf(d0).plusDays(it.toLong()) }.filter { !it.isAfter(d0) }
+            val moods = days.associateWith { d -> store.moodDay(d).filterValues { it.score in 1..10 }.mapValues { it.value.score } }.filterValues { it.isNotEmpty() }
+            val acts = days.associateWith { d -> store.moodDay(d).mapValues { it.value.act } }
+            val best = Denis.bestGroup(moods)
+            LessonInfo(store.lessons.size, best?.first, best?.second, best?.let { Denis.bestAct(moods, acts, it.first) }.orEmpty())
+        } else null
+        TodayStage(StageCalc.beats(StageInput(
             now = t0, today = s.today.date, dayLines = day,
             meal = if (store.mealAsk) mealDue else null,
             mealAgain = mealDue != null && t0.toLocalTime().isAfter(mealDue.ask.plusMinutes(MealCalc.AGAIN_MIN)),
@@ -138,8 +166,16 @@ fun StageScreen(
             focus = focusNow,
             focusGuess = if (focusNow == null) store.focusGuess(t0) else null,
             focusQuote = quoteFor(focusNow, t0),
-        ))
+            lowMood = low,
+            reveal = rv,
+            lesson = lesson,
+            evening = Denis.eveningDue(t0, store.bedtime.hour, store.eveningDone == d0),
+        )), rv as? Denis.Reveal.Open, bonus, lesson)
     }
+    val beats = plan.beats
+    var revealNow by remember(plan) { mutableStateOf(plan.reveal) }
+    var revealBonus by remember(plan) { mutableStateOf(plan.bonus) }
+    var lessonNow by remember(plan) { mutableStateOf(plan.lesson) }
     var idx by remember(beats) { mutableIntStateOf(0) }
     var mode by remember { mutableStateOf(Mode.NONE) }
     var input by remember { mutableStateOf("") }
@@ -158,6 +194,7 @@ fun StageScreen(
     var chain by remember { mutableStateOf<List<Beat>>(emptyList()) }
     fun play(l: List<Beat>) { if (l.isEmpty()) return; reply = l.first(); chain = l.drop(1) }
     fun next() {
+        if (mustPick) return
         if (chain.isNotEmpty()) { reply = chain.first(); chain = chain.drop(1); return }
         reply = null; if (idx < beats.lastIndex) idx++
     }
@@ -171,13 +208,52 @@ fun StageScreen(
         play(first + StageCalc.focusBeats(f, null, quoteFor(f), today))
     }
     fun startFocus(habit: String) {
-        val f0 = Focus(System.currentTimeMillis(), today, habit)
+        val f0 = Focus(System.currentTimeMillis(), today, habit, rethink = true)
         focusGo(store.findTrigger(habit, now())?.let(f0::with) ?: f0)
     }
     fun saveThought(text: String) { store.focus?.let { focusGo(it.copy(thought = text, rework = "")) } }
     fun saveRework(text: String, check: Boolean = true) {
         if (check) FocusCalc.reworkCheck(text)?.let { say(it); return }
-        store.focus?.let { f -> val n = f.copy(rework = text); focusGo(n, listOf(Beat(BeatKind.LINE, FocusCalc.reworkSet(n)))) }
+        store.focus?.let { f -> val n = f.copy(rework = text, rethink = false); focusGo(n, listOf(Beat(BeatKind.LINE, FocusCalc.reworkSet(n)))) }
+    }
+    /** 진단 대답 하나 저장. 다섯 개 다 모이면 정리해 주고 카드로 */
+    fun saveDiag(q: Denis.Q, v: String) {
+        val f = store.focus ?: return
+        var n = f.withDiag(q, v)
+        if (q == Denis.Q.TIME && !n.found) Denis.hourIn(v)?.let { h -> n = n.copy(slot = UsageCalc.slotOf(today.atTime(h, 0))) }
+        focusGo(n, if (n.diagDone) Denis.summary(n).map { Beat(BeatKind.LINE, it) } else emptyList())
+    }
+    fun saveCard(text: String) {
+        val f = store.focus ?: return
+        Denis.vague(text)?.let { say(it); return }
+        val cards = if (replaceCard && f.cards.isNotEmpty()) listOf(text) + f.cards.drop(1) else f.cards + text
+        if (cards.size > Denis.MAX_CARDS) { say(Denis.cardsFull()); mode = Mode.NONE; return }
+        replaceCard = false
+        val n = f.copy(cards = cards, plan = cards.first(), planFrom = f.planFrom ?: today)
+        focusGo(n, listOf(Beat(BeatKind.LINE, Denis.cardSet(n))))
+    }
+    fun saveMini(text: String?) {
+        val f = store.focus ?: return
+        if (text == null) focusGo(f.copy(miniAsked = true), listOf(Beat(BeatKind.LINE, Denis.miniLater())))
+        else { val m = Denis.miniText(text); focusGo(f.copy(mini = m, miniAsked = true), listOf(Beat(BeatKind.LINE, Denis.miniSet(m)))) }
+    }
+    /** '맨날' 같은 말을 쓰면 반대 기록을 꺼낸다. 처벌은 하루 한 번만: 그날 처음이면 하나 골라야 넘어간다 */
+    fun factCheck(text: String): Boolean {
+        val w = Denis.blameWord(text) ?: return false
+        val goods = store.goodRecords()
+        val punish = goods.isNotEmpty() && store.punishDate != today && store.factDate != today
+        blame = w; picks = goods.take(3)
+        val line = Denis.factLine(w, goods, today, punish)
+        when {
+            goods.isEmpty() -> say(line)
+            punish -> { store.punishDate = today; mustPick = true; say(line, picks.map { Denis.goodText(it, today) }, BeatKind.FACT) }
+            else -> say(line, listOf("볼래", "됐어"), BeatKind.FACT)
+        }
+        return true
+    }
+    fun playReveal(r: Denis.Reveal?) {
+        if (r is Denis.Reveal.Open) { revealNow = r; play(r.lines.mapIndexed { n, x ->
+            if (n == r.lines.lastIndex) Beat(BeatKind.UNLOCK, x, listOf("알았어")) else Beat(BeatKind.LINE, x) }) }
     }
     fun planAt(f: Focus) = if (f.found) FocusCalc.atWord(f.slot) else bedWord
     fun planNight(f: Focus) = !f.found || FocusCalc.hourOf(f.slot) !in 5..20
@@ -222,11 +298,19 @@ fun StageScreen(
         val text = input.trim()
         if (text.isEmpty()) return
         me(text)
+        if (Safety.crisis(text)) {
+            if (mode == Mode.TALK) store.saveNote(Note(System.currentTimeMillis(), LocalDateTime.now().withSecond(0).withNano(0), text))
+            mode = Mode.NONE; input = ""; safety = false; dataVer++; return
+        }
         when (mode) {
             Mode.TALK -> {
                 store.saveNote(Note(System.currentTimeMillis(), LocalDateTime.now().withSecond(0).withNano(0), text))
-                say(StageCalc.talkBack(text, s.lateLastNight)); mode = Mode.NONE; input = ""; dataVer++
+                mode = Mode.NONE; input = ""; dataVer++
+                if (!factCheck(text)) say(StageCalc.talkBack(text, s.lateLastNight))
             }
+            Mode.DIAG -> saveDiag(diagQ, text)
+            Mode.CARD -> saveCard(text)
+            Mode.MINI -> saveMini(text)
             Mode.SCRIPT_OWN -> {
                 store.script = store.script.copy(own = text)
                 reply = Beat(BeatKind.SCRIPT_DECIDE, StageCalc.decideAsk(text), listOf("새 약속 쓰기")); mode = Mode.NONE; input = ""
@@ -296,12 +380,23 @@ fun StageScreen(
             BeatKind.FOCUS_PLAN -> { mode = Mode.FOCUS_PLAN; input = ""; coached = false; say(FocusCalc.planWrite()) }
             BeatKind.FOCUS_CHECK -> store.focus?.let { f ->
                 val y = today.minusDays(1)
-                val n = if (label == "지켰어") f.copy(kept = f.kept + y) else f.copy(broke = f.broke + y)
-                store.focus = n; focusVer++
-                play(listOf(Beat(BeatKind.LINE, FocusCalc.checked(n, y))) +
-                    if (FocusCalc.stuck(n, today)) listOf(Beat(BeatKind.FOCUS_THINK, FocusCalc.thinkAgain(), listOf("생각 다시 보기"))) else emptyList())
+                if (label == "지켰어") {
+                    val n = f.copy(kept = f.kept + y, broke = f.broke - y)
+                    store.focus = n; focusVer++
+                    play(listOf(Beat(BeatKind.LINE, Denis.keptLine(n, today))))
+                    // 3일 연속이면 약속대로 숨은 분석 하나
+                    if (Denis.run(n.kept, today) == 3 && store.bonusUsed?.isAfter(today.minusDays(3)) != true) {
+                        revealBonus = true
+                        (revealFor(now(), true) as? Denis.Reveal.Open)?.let { r -> chain = chain + r.lines.mapIndexed { k, x ->
+                            if (k == r.lines.lastIndex) Beat(BeatKind.UNLOCK, x, listOf("알았어")) else Beat(BeatKind.LINE, x) }; revealNow = r }
+                    }
+                } else {
+                    val n = f.copy(broke = f.broke + y, kept = f.kept - y)
+                    store.focus = n; focusVer++
+                    play(listOf(Beat(BeatKind.LINE, Denis.missedLine(n, y)), Beat(BeatKind.CAUSE, Denis.causeAsk(), Denis.CAUSES)))
+                }
             }
-            BeatKind.FOCUS_THINK -> store.focus?.let { focusGo(it.copy(thought = "", rework = "")) }
+            BeatKind.FOCUS_THINK -> store.focus?.let { focusGo(it.copy(thought = "", rework = "", rethink = true)) }
             BeatKind.COACH -> if (mode == Mode.FOCUS_PLAN) {
                 if (label == "그렇게 할게") {
                     val f = store.focus
@@ -318,6 +413,55 @@ fun StageScreen(
                     coachGoal(fixed)
                 } else { input = pendingGoal; reply = Beat(BeatKind.LINE, Say("stage.coach.edit", "그럼 직접 고쳐 봐. 내가 다시 볼게.")) }
             }
+            BeatKind.DIAG -> {
+                val q = b.q ?: Denis.Q.TIME
+                diagQ = q
+                when {
+                    q == Denis.Q.TIME && label == "맞아" -> store.focus?.let { f -> saveDiag(q, FocusCalc.hourWord(f.slot)) }
+                    label in listOf("말하기", "다른 때야", "다른 거", "다른 데") -> { mode = Mode.DIAG; input = ""; say(Denis.write(q)) }
+                    else -> saveDiag(q, label)
+                }
+            }
+            BeatKind.CARD -> if (label == "그걸로 할게") saveCard(b.say.vars["fix"].orEmpty())
+                else { mode = Mode.CARD; input = ""; say(Denis.cardWrite()) }
+            BeatKind.MINI -> when (label) {
+                "나중에" -> saveMini(null)
+                "내가 쓸게" -> { mode = Mode.MINI; input = ""; say(Denis.miniWrite()) }
+                else -> saveMini(label)
+            }
+            BeatKind.CAUSE -> store.focus?.let { f ->
+                val line = Denis.causeLine(label, f)
+                when (label) {
+                    Denis.CAUSES[0] -> focusGo(f.copy(rethink = true, thought = "", rework = ""), listOf(Beat(BeatKind.LINE, line)))
+                    Denis.CAUSES[1], Denis.CAUSES[2] -> { replaceCard = true; mode = Mode.CARD; input = ""; say(line) }
+                    else -> say(line)
+                }
+            }
+            BeatKind.FACT -> when {
+                mustPick -> { mustPick = false; store.factDate = today; say(Denis.factPicked(blame)) }
+                label == "볼래" -> say(Say("denis.fact.show", picks.joinToString("\n") { "· " + Denis.goodText(it, today) }))
+                else -> next()
+            }
+            BeatKind.UNLOCK -> {
+                revealNow?.let { r -> store.insights = store.insights + Denis.Shown(r.kind, today, r.lines.last().text) }
+                if (revealBonus) store.bonusUsed = today
+                revealNow = null; next()
+            }
+            BeatKind.LESSON -> lessonNow?.let { l ->
+                val exp = Denis.experimentFor(l.best, l.act)
+                play(listOf(Beat(BeatKind.LINE, Denis.lessonCheck(Denis.GROUPS.indexOf(label), l.best)),
+                    Beat(BeatKind.LESSON_EXP, Denis.lessonExp(exp), listOf("해 볼게", "이번엔 쉴래"))))
+            }
+            BeatKind.LESSON_EXP -> lessonNow?.let { l ->
+                val exp = Denis.experimentFor(l.best, l.act)
+                val find = Denis.lessonFind(l.best, l.avg, l.act).text
+                val yes = label == "해 볼게"
+                store.lessons = store.lessons + Denis.Lesson(Denis.weekOf(today), find, if (yes) exp else "", l.n >= 2)
+                lessonNow = null
+                if (yes) say(Denis.lessonSet(exp)) else next()
+            }
+            BeatKind.EVENING -> if (label == "숫자 누르러 가기") onOpen(Screen.RECORD) else next()
+            BeatKind.SAFE_LOW -> { store.lowShown = today; if (label == "상담 안내 보기") safety = true else next() }
             BeatKind.END -> { reply = null; made = null; queueVer++ }
             else -> next()
         }
@@ -330,7 +474,7 @@ fun StageScreen(
                 onDragStart = { drag = Offset.Zero },
                 onDragEnd = {
                     val (dx, dy) = drag
-                    when {
+                    if (!mustPick) when {
                         abs(dy) > abs(dx) && dy < -120 -> onOpen(Screen.RECORD)
                         abs(dy) > abs(dx) && dy > 120 -> onOpen(Screen.HISTORY)
                         abs(dx) > abs(dy) && dx < -120 -> onOpen(Screen.ABOUT)
@@ -365,18 +509,36 @@ fun StageScreen(
                         Mode.FOCUS_THOUGHT -> "예: 잠깐만 보고 자야지"
                         Mode.FOCUS_REWORK -> "그 순간 나한테 할 말"
                         Mode.FOCUS_PLAN -> "예: 집에 와서 누우면 폰 충전기에 꽂기"
+                        Mode.DIAG -> when (diagQ) {
+                            Denis.Q.TIME -> "예: 밤 11시"
+                            Denis.Q.PLACE -> "예: 침대"
+                            Denis.Q.MOOD -> "예: 짜증나"
+                            Denis.Q.DOING -> "예: 과제 끝내기"
+                            Denis.Q.GAIN -> "예: 아무 생각 안 해도 돼"
+                        }
+                        Mode.CARD -> "예: 밤 12시가 되면 폰을 거실에 둔다"
+                        Mode.MINI -> "예: 영어 단어 5개 보기"
                         else -> "내 인생은 …"
                     })
             } else {
                 val acts = beat.acts.ifEmpty { listOf("알았어") }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    acts.forEachIndexed { i, a ->
-                        Button(
-                            onClick = { act(a) }, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(18.dp),
-                            colors = if (i == 0) ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)
-                                else ButtonDefaults.buttonColors(containerColor = PanelHi, contentColor = TextHi),
-                            elevation = null,
-                        ) { Text(a, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                // 셋 이상이면 두 칸씩 줄을 나눈다 (긴 대답도 안 잘리게)
+                val rows = if (acts.size > 2) acts.chunked(2) else listOf(acts)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEachIndexed { r, row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEachIndexed { c, a ->
+                                val first = r == 0 && c == 0
+                                Button(
+                                    onClick = { act(a) }, modifier = Modifier.weight(1f).height(if (rows.size > 1) 48.dp else 54.dp),
+                                    shape = RoundedCornerShape(18.dp), contentPadding = PaddingValues(horizontal = 8.dp),
+                                    colors = if (first) ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)
+                                        else ButtonDefaults.buttonColors(containerColor = PanelHi, contentColor = TextHi),
+                                    elevation = null,
+                                ) { Text(a, fontSize = if (a.length > 8) 14.sp else 16.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                            }
+                            if (row.size == 1 && rows.size > 1) Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -390,9 +552,12 @@ fun StageScreen(
                 }
             }
             Text("⌃ 기록", style = Type.small, color = TextLo, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().clickable { onOpen(Screen.RECORD) }.padding(vertical = 8.dp))
+                modifier = Modifier.fillMaxWidth().clickable { if (!mustPick) onOpen(Screen.RECORD) }.padding(top = 6.dp))
+            Text(Safety.DISCLAIMER, fontSize = 10.sp, color = TextLo, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp))
         }
     }
+    safety?.let { low -> SafetyScreen(low, onClose = { safety = null; next() }) }
 
     if (fixing) VoiceFixDialog(listOf(said),
         onSave = { x, mine -> store.addVoiceFix(x, mine); fixing = false; fixVer++ },
@@ -486,18 +651,19 @@ private fun FocusChip(f: Focus?, onClick: () -> Unit) {
     ) {
         Text(if (f == null) "습관 하나 잡기" else "잡는 중 · ${f.habit}", style = Type.small, color = TextHi, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (f != null && f.kept.isNotEmpty()) Text("쌓인 ${Denis.piled(f.kept)}일", fontSize = 11.sp, color = Accent, modifier = Modifier.padding(start = 6.dp))
         done.forEach { d ->
             Box(Modifier.padding(start = 5.dp).size(9.dp).background(if (d) Accent else PanelHi, CircleShape))
         }
     }
 }
 
-/** 네 단계마다 다 됐는지 */
+/** 네 단계: 앞뒤 찾기, 생각 다시 보기, 계획 카드, 2분 버전 */
 private fun focusDone(f: Focus?): List<Boolean> = listOf(
-    f != null,
-    f != null && f.found && f.rework.isNotBlank(),
-    f != null && f.found && f.rework.isNotBlank(),
-    f != null && f.plan.isNotBlank(),
+    f != null && f.diagDone,
+    f != null && f.rework.isNotBlank(),
+    f != null && f.cards.isNotEmpty(),
+    f != null && f.mini.isNotBlank(),
 )
 
 @Composable
@@ -505,18 +671,18 @@ private fun FocusCard(f: Focus?, modifier: Modifier) {
     val done = focusDone(f)
     // 정령 위에 겹치므로 뒤가 비치지 않게
     NightPanel(modifier.padding(top = 8.dp).background(androidx.compose.ui.graphics.Color(0xF5121A36), RoundedCornerShape(24.dp))) {
-        Text("습관 하나 잡기", style = Type.head)
+        Text(f?.habit ?: "습관 하나 잡기", style = Type.head)
+        if (f != null) Text("쌓인 날 ${Denis.piled(f.kept)}일 · 하루 빠져도 0으로 안 돌아가", style = Type.small, color = TextLo)
         val rows = listOf(
-            "끊을 습관" to (f?.habit ?: "아직 안 정했어"),
-            "언제·무엇 뒤에" to when {
+            "앞뒤 찾기" to when {
                 f == null -> "정하면 기록에서 찾을게"
-                f.found -> "${f.where}${FocusCalc.hourWord(f.slot)} ${f.app} · ${f.outOf}일 중 ${f.hits}일" +
-                    (if (f.thought.isNotBlank()) "\n그때 생각 '${f.thought}'" else "") +
-                    (if (f.rework.isNotBlank()) "\n바꾼 생각 '${f.rework}'" else "")
-                else -> "기록 보는 중" + (if (f.rework.isNotBlank()) "\n바꾼 생각 '${f.rework}'" else "")
+                f.diagDone -> "${f.diag(Denis.Q.TIME)} · ${f.diag(Denis.Q.PLACE)} · ${f.diag(Denis.Q.MOOD)}\n${f.diag(Denis.Q.DOING)} 끝나고 → ${f.diag(Denis.Q.GAIN)}"
+                f.found -> "${f.where}${FocusCalc.hourWord(f.slot)} ${f.app} · ${f.outOf}일 중 ${f.hits}일"
+                else -> "묻는 중"
             },
-            "먼저 말 걸기" to (if (f != null && f.found) "매일 ${FocusCalc.hourWord(f.slot)} 10분 전" else "찾으면 시작"),
-            "~하면 ~한다" to (f?.takeIf { it.plan.isNotBlank() }?.let { "'${it.plan}'\n지킨 날 ${it.kept.size} · 못 지킨 날 ${it.broke.size}" } ?: "아직"),
+            "생각 다시 보기" to (f?.takeIf { it.rework.isNotBlank() }?.let { "'${it.thought}' → '${it.rework}'" } ?: "아직"),
+            "계획 카드 (최대 3장)" to (f?.cards?.takeIf { it.isNotEmpty() }?.joinToString("\n") { "· $it" } ?: "아직"),
+            "2분 버전" to (f?.mini?.ifBlank { null } ?: "아직"),
         )
         rows.forEachIndexed { i, (title, body) ->
             Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
@@ -529,6 +695,43 @@ private fun FocusCard(f: Focus?, modifier: Modifier) {
                     Text(body, style = Type.body)
                 }
             }
+        }
+        if (f != null && f.found) Text("${FocusCalc.hourWord(f.slot)} 30분 전에 한 번만 먼저 불러요.", style = Type.small, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+/** 위기 안내. 드니스 말투 없이 그대로 보여 준다. low = 2주째 기분이 낮을 때 상담 안내 */
+@Composable
+fun SafetyScreen(low: Boolean, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    fun open(i: android.content.Intent) = runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF0E1430)).verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Spacer(Modifier.height(24.dp))
+            Text(if (low) "요즘 많이 힘들었던 것 같아요" else "지금 많이 힘들군요", style = Type.head.copy(fontSize = 22.sp))
+            Text(if (low) Safety.LOW.text else "혼자 버티지 않아도 돼요. 지금 바로 이야기할 수 있는 곳이 있어요. 모두 24시간 열려 있어요.", style = Type.body)
+            if (!low) Safety.CRISIS_LINES.forEach { Text("· $it", style = Type.body) }
+            Button(onClick = { open(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:${Safety.CALL}"))) },
+                modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) {
+                Text("109 전화하기", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(onClick = { open(android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:${Safety.CALL}"))) },
+                modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp)) { Text("109 문자 보내기", color = TextHi) }
+            OutlinedButton(onClick = {
+                val i = ctx.packageManager.getLaunchIntentForPackage("com.kakao.talk")
+                if (i != null) open(i)
+            }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp)) { Text("카카오톡 열기 (검색: 마들랜)", color = TextHi) }
+            if (low) OutlinedButton(onClick = { open(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:${Safety.MENTAL}"))) },
+                modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp)) { Text("정신건강 위기상담 ${Safety.MENTAL}", color = TextHi) }
+            Text("위험한 상황이면 112나 119에 바로 전화하세요.", style = Type.small)
+            Text(Safety.DISCLAIMER, style = Type.small, color = TextLo)
+            TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) { Text("닫기", color = TextMid) }
         }
     }
 }
@@ -631,6 +834,18 @@ fun AboutScreen(tick: Int) {
                 }
                 if (mine.isEmpty()) Text(if (kind == BgDoc.TEST) "검사 이름이랑 점수, 해석을 넣어 두면 돼요." else "어릴 때부터 지금까지, 기억나는 일을 편하게 써요.", style = Type.small)
             }
+        }
+        val shown = remember(tick) { store.insights }
+        NightPanel {
+            Text("드니스가 연 분석", style = Type.head)
+            if (shown.isEmpty()) Text("기록한 날이 3일 차면 첫 분석이 열려요. 3일 연속 계획을 지키면 하나 더.", style = Type.small)
+            shown.sortedByDescending { it.date }.forEach { x ->
+                Spacer(Modifier.height(8.dp))
+                Text("${x.kind.title} · ${x.date.monthValue}/${x.date.dayOfMonth}", style = Type.small, color = Accent)
+                Text(x.text, style = Type.body)
+            }
+            val left = Denis.Insight.values().filter { k -> shown.none { it.kind == k } }
+            if (left.isNotEmpty()) Text("남은 분석: " + left.joinToString(", ") { "${it.title}(${it.needDays}일)" }, style = Type.small, modifier = Modifier.padding(top = 8.dp))
         }
         Text("아주 민감한 정보라 휴대폰 안에 저장해요. 드라이브 보내기를 켠 경우에만 드라이브로 올라가요.", style = Type.small)
         Spacer(Modifier.height(16.dp))

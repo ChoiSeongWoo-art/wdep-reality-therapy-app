@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">동행자</string>
+    <string name="app_name">한말먼저</string>
     <string name="a11y_desc">취침 시간에 내가 고른 앱이 열리면 취침 점검 화면으로 돌려보내고, 같은 앱을 오래 쓰는 습관 상황이면 정령이 화면 위로 나타나 말을 겁니다. 화면 내용은 읽지 않고, 지금 열린 앱 이름만 확인합니다.</string>
 </resources>
